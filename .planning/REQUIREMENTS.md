@@ -84,12 +84,39 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| AUTH-01–03, SHELL-01–02 | Phase 1 | Pending |
-| SUPER-01–04, HOTEL-01–04 | Phase 2 | Pending |
-| GUEST-01–04, PUBLIC-01 | Phase 3 | Pending |
-| REC-01–05 | Phase 4 | Pending |
-| HOUSE-01–03 | Phase 5 | Pending |
-| MGR-01–02, DATA-01–03, UX-01–02 | Phase 6 | Pending |
+| AUTH-01 | Phase 1 | Pending |
+| AUTH-02 | Phase 1 | Pending |
+| AUTH-03 | Phase 1 | Pending |
+| SHELL-01 | Phase 1 | Pending |
+| SHELL-02 | Phase 1 | Pending |
+| SUPER-01 | Phase 2 | Pending |
+| SUPER-02 | Phase 2 | Pending |
+| SUPER-03 | Phase 2 | Pending |
+| SUPER-04 | Phase 2 | Pending |
+| HOTEL-01 | Phase 2 | Pending |
+| HOTEL-02 | Phase 2 | Pending |
+| HOTEL-03 | Phase 2 | Pending |
+| HOTEL-04 | Phase 2 | Pending |
+| GUEST-01 | Phase 3 | Pending |
+| GUEST-02 | Phase 3 | Pending |
+| GUEST-03 | Phase 3 | Pending |
+| GUEST-04 | Phase 3 | Pending |
+| PUBLIC-01 | Phase 3 | Pending |
+| REC-01 | Phase 4 | Pending |
+| REC-02 | Phase 4 | Pending |
+| REC-03 | Phase 4 | Pending |
+| REC-04 | Phase 4 | Pending |
+| REC-05 | Phase 4 | Pending |
+| HOUSE-01 | Phase 5 | Pending |
+| HOUSE-02 | Phase 5 | Pending |
+| HOUSE-03 | Phase 5 | Pending |
+| MGR-01 | Phase 6 | Pending |
+| MGR-02 | Phase 6 | Pending |
+| DATA-01 | Phase 6 | Pending |
+| DATA-02 | Phase 6 | Pending |
+| DATA-03 | Phase 6 | Pending |
+| UX-01 | Phase 6 | Pending |
+| UX-02 | Phase 6 | Pending |
 
 **Coverage:**
 - v1 requirements: 33 total
