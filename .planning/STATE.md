@@ -1,6 +1,6 @@
 ---
 gsd_state_version: '1.0'
-status: planning
+status: review
 progress:
   total_phases: 6
   completed_phases: 0
@@ -16,16 +16,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-12-04)
 
 **Core value:** Guests and hotel staff can complete their essential hotel journeys in one coherent, premium experience without relying on a live backend.
-**Current focus:** Phase 1 — Shared Demo Auth & Portal Shell
+**Current focus:** Manual acceptance of the six implemented frontend slices
 
 ## Current Position
 
-Phase: 1 of 6 (Shared Demo Auth & Portal Shell)
-Plan: 0 of TBD in current phase
-Status: Ready to plan
-Last activity: 2026-12-04 — Initial brownfield frontend roadmap and project state created.
+Phase: 6 of 6 (all six portal slices implemented in the worktree)
+Plan: Formal phase plans and phase-level verification were not recorded
+Status: Implementation delivered; manual acceptance and source-change commit pending
+Last activity: 2026-12-04 — Frontend portals implemented; lint, build, and browser smoke checks passed.
 
-Progress: ░░░░░░░░░░ 0%
+Progress: Phase completion remains unrecorded until manual acceptance and formal phase tracking.
 
 ## Performance Metrics
 
@@ -56,11 +56,14 @@ Recent decisions from PROJECT.md:
 
 ### Pending Todos
 
-None yet.
+- Perform a full manual walkthrough of each portal workflow and accept or report issues.
+- Decide whether to commit the frontend changes; pre-existing untracked mock data was intentionally left uncommitted.
 
 ### Blockers/Concerns
 
-None. The active scope is frontend-only; production authentication, API/database integration, and real payments remain out of scope.
+- The installed GSD CLI fails to load because its package root is missing `package.json`; initial map/project/requirements/roadmap artifacts were created without that CLI.
+- Frontend source changes are still uncommitted, so requirements remain pending in traceability.
+- Production authentication, API/database integration, and real payments remain out of scope.
 
 ## Deferred Items
 
@@ -70,6 +73,6 @@ None. The active scope is frontend-only; production authentication, API/database
 
 ## Session Continuity
 
-Last session: 2026-12-04 10:07
-Stopped at: Initial six-phase roadmap, state, and requirement traceability are ready for review and phase planning.
+Last session: 2026-12-04
+Stopped at: All six frontend portal slices are implemented and build/lint/browser smoke checks pass; full manual acceptance remains.
 Resume file: None

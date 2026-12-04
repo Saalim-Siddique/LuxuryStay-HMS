@@ -139,12 +139,13 @@ This brownfield roadmap completes the existing React/Vite JavaScript frontend in
 ## Progress
 
 **Execution Order:** Phases run in dependency order: 1 → 2 → 3 → 4 → 5 → 6.
+**Implementation note:** All six portal slices are present in the current frontend worktree. Formal phase plans and phase-level acceptance were not recorded; keep requirements pending until the full manual walkthrough and source-change commit.
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Shared Demo Auth & Portal Shell | 0/TBD | Not started | - |
-| 2. Super Admin & Hotel Admin | 0/TBD | Not started | - |
-| 3. Guest Portal & Public Integration | 0/TBD | Not started | - |
-| 4. Receptionist Operations | 0/TBD | Not started | - |
-| 5. Housekeeping Workflows | 0/TBD | Not started | - |
-| 6. Manager Analytics & Integration Polish | 0/TBD | Not started | - |
+| 1. Shared Demo Auth & Portal Shell | Not planned | Implemented; acceptance pending | - |
+| 2. Super Admin & Hotel Admin | Not planned | Implemented; acceptance pending | - |
+| 3. Guest Portal & Public Integration | Not planned | Implemented; acceptance pending | - |
+| 4. Receptionist Operations | Not planned | Implemented; acceptance pending | - |
+| 5. Housekeeping Workflows | Not planned | Implemented; acceptance pending | - |
+| 6. Manager Analytics & Integration Polish | Not planned | Implemented; acceptance pending | - |
