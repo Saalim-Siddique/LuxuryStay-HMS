@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FiCalendar, FiMapPin, FiSearch } from 'react-icons/fi';
 import { Button, Input, Select } from '../index';
+import useCms from '../../hooks/useCms';
 import { TODAY_ISO, getDefaultStayDates, toIsoDate } from '../../data/public';
 import { calcNights } from '../../utils/formatters';
 
@@ -22,10 +23,12 @@ const HotelSearchForm = ({
   initialValues = {},
   onSearch = null,
   variant = 'hero',
-  submitLabel = 'Search Hotels',
+  submitLabel = '',
   className = '',
 }) => {
   const navigate = useNavigate();
+  const { siteConfig } = useCms();
+  const searchCopy = siteConfig?.pageCopy?.searchBar || {};
   const [defaults] = useState(() => getDefaultStayDates(14, 3));
 
   const [destination, setDestination] = useState(initialValues.search ?? '');
@@ -94,8 +97,8 @@ const HotelSearchForm = ({
       <div className="ls-public-search-grid">
         <div className="ls-public-search-field ls-public-search-field--destination">
           <Input
-            label="Destination or Property"
-            placeholder="Geneva, Kyoto, Paris, Ravello…"
+            label={searchCopy.destinationLabel || 'Destination or Hotel'}
+            placeholder={searchCopy.destinationPlaceholder || 'Geneva, Kyoto, Paris, Ravello…'}
             value={destination}
             onChange={(e) => setDestination(e.target.value)}
             leftIcon={<FiMapPin />}
@@ -105,7 +108,7 @@ const HotelSearchForm = ({
 
         <div className="ls-public-search-field">
           <Input
-            label="Check-in"
+            label={searchCopy.checkInLabel || 'Check-in'}
             type="date"
             min={TODAY_ISO}
             value={checkIn}
@@ -117,7 +120,7 @@ const HotelSearchForm = ({
 
         <div className="ls-public-search-field">
           <Input
-            label="Check-out"
+            label={searchCopy.checkOutLabel || 'Check-out'}
             type="date"
             min={checkIn || TODAY_ISO}
             value={checkOut}
@@ -129,7 +132,7 @@ const HotelSearchForm = ({
 
         <div className="ls-public-search-field">
           <Select
-            label="Guests"
+            label={searchCopy.guestsLabel || 'Guests'}
             value={guests}
             onChange={(e) => setGuests(e.target.value)}
             options={GUEST_OPTIONS}
@@ -147,7 +150,7 @@ const HotelSearchForm = ({
             leftIcon={<FiSearch />}
             style={{ height: '40px' }}
           >
-            {submitLabel}
+            {submitLabel || searchCopy.heroSubmitLabel || 'Search Hotels'}
           </Button>
         </div>
       </div>

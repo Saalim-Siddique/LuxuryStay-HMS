@@ -212,14 +212,14 @@ Error responses:
 ## 5. Authentication & Authorization Flow
 
 ```
-1. User submits credentials → POST /api/auth/login
+1. User submits credentials → POST /api/v1/auth/login
 2. Server verifies email + bcrypt password hash
 3. Server issues:
    - accessToken  (JWT, 15 min, stored in memory / httpOnly cookie)
    - refreshToken (JWT, 7 days, stored httpOnly cookie)
 4. Client attaches accessToken to every API request (Authorization: Bearer)
 5. Server middleware verifies token on every protected route
-6. On expiry, client calls POST /api/auth/refresh → new accessToken
+6. On expiry, client calls POST /api/v1/auth/refresh → new accessToken
 7. Logout invalidates refreshToken server-side (token blacklist or rotation)
 ```
 

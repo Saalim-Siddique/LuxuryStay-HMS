@@ -1,57 +1,51 @@
 'use strict';
 
 const logger = require('../utils/logger');
+const { redactSensitive } = require('./sanitize');
+const { recordAudit } = require('../modules/auditLogs/auditLogs.service');
 
 /**
- * auditLogger – middleware factory that writes an audit log entry
- * for every mutating request (POST, PUT, PATCH, DELETE).
+ * auditLogger – middleware factory that records an audit entry for every
+ * successful mutating request (POST, PUT, PATCH, DELETE).
  *
- * This is a lightweight stub. The actual AuditLog Mongoose model
- * and service will be wired in Phase 1.
+ * The write happens after the response is sent, so audit failures never delay
+ * or block the API response.
  *
- * Usage:  router.post('/', verifyToken, auditLogger('booking.created', 'bookings'), controller)
+ * Usage: router.post('/', verifyToken, auditLogger('guest.profileUpdated', 'guests'), controller.update)
  */
 const auditLogger = (action, targetCollection) => {
-  return async (req, res, next) => {
-    // Store original json to intercept the response
-    const originalJson = res.json.bind(res);
+  return (req, res, next) => {
+    res.on('finish', () => {
+      if (res.statusCode >= 400 || !req.user) return;
 
-    res.json = async (body) => {
-      // Only log on successful mutations
-      if (body && body.success && req.user) {
-        try {
-          // AuditLog model import deferred to avoid circular deps during scaffold phase.
-          // Replace the dynamic require with a proper service call in Phase 1.
-          const AuditLog = (() => {
-            try { return require('../modules/auditLogs/auditLogs.model'); } catch { return null; }
-          })();
+      const targetId = res.locals?.auditTargetId || req.params?.id || req.body?._id || null;
+      const hotelId =
+        res.locals?.auditHotelId !== undefined
+          ? res.locals.auditHotelId
+          : req.verifiedHotelId || req.params?.hotelId || req.body?.hotelId || null;
+      const changes = res.locals?.auditChanges
+        ? redactSensitive(res.locals.auditChanges)
+        : { after: redactSensitive(req.body || {}) };
 
-          if (AuditLog) {
-            await AuditLog.create({
-              hotelId: req.params.hotelId || req.body?.hotelId || null,
-              actorId: req.user.id,
-              actorRole: req.user.role,
-              actorEmail: req.user.email,
-              action,
-              targetCollection,
-              targetId: body.data?._id || null,
-              changes: { body: req.body },
-              ipAddress: req.ip,
-              userAgent: req.get('user-agent'),
-            });
-          }
-        } catch (err) {
-          logger.error('Audit log write failed:', err.message);
-          // Never block the response due to audit log failure
-        }
-      }
-
-      return originalJson(body);
-    };
+      recordAudit({
+        hotelId,
+        actorId: req.auth?.accountId || req.user.id,
+        actorType: req.auth?.type || 'staff',
+        actorRole: req.user.role,
+        actorEmail: req.user.email,
+        action,
+        targetCollection,
+        targetId,
+        changes,
+        ipAddress: req.ip,
+        userAgent: req.get('user-agent'),
+      }).catch((error) => {
+        logger.error('Audit log write failed:', error.message);
+      });
+    });
 
     return next();
   };
 };
 
 module.exports = { auditLogger };
-

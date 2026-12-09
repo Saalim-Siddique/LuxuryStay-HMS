@@ -2,7 +2,12 @@ import { Link } from 'react-router-dom';
 import { FiArrowRight, FiCompass, FiMaximize2, FiUsers } from 'react-icons/fi';
 import { Badge } from '../index';
 import PriceDisplay from './PriceDisplay';
-import { checkRoomAvailability, getAmenityMeta } from '../../data/public';
+import useCms from '../../hooks/useCms';
+import {
+  FALLBACK_ROOM_IMAGE,
+  applyImageFallback,
+  getRoomPrimaryImage,
+} from '../../utils/publicHelpers';
 
 /**
  * RoomCard – Editorial suite presentation card for HotelDetailPage & sibling room lists.
@@ -12,58 +17,56 @@ const RoomCard = ({
   hotelSlug,
   currency = 'USD',
   stayParams = null,
+  availableCount = null,
 }) => {
+  const { getAmenityMeta } = useCms();
+  const roomIdentifier = room.slug || room.id || room._id;
   const queryString = stayParams ? new URLSearchParams(stayParams).toString() : '';
-  const roomUrl = `/hotels/${hotelSlug}/rooms/${room.slug}${queryString ? `?${queryString}` : ''}`;
+  const roomUrl = `/hotels/${hotelSlug}/rooms/${roomIdentifier}${queryString ? `?${queryString}` : ''}`;
 
   const bookingQuery = new URLSearchParams({
     hotel: hotelSlug,
-    room: room.slug,
+    room: roomIdentifier,
     ...(stayParams || {}),
   }).toString();
   const bookingUrl = `/booking?${bookingQuery}`;
 
-  const coverImage = room.images?.[0]?.url || '/images/public/room-classic-garden.jpg';
-  const coverAlt = room.images?.[0]?.caption || room.name;
+  const { url: coverImage, caption: coverAlt } = getRoomPrimaryImage(room);
   const previewAmenities = (room.amenities || []).slice(0, 4).map(getAmenityMeta);
+  const requestedGuests = Number(stayParams?.guests) || 0;
+  const capacityExceeded = requestedGuests > 0 && requestedGuests > Number(room.maxOccupancy || 1);
 
-  const availability = stayParams?.checkIn && stayParams?.checkOut
-    ? checkRoomAvailability(room, {
-        checkIn: stayParams.checkIn,
-        checkOut: stayParams.checkOut,
-        guests: Number(stayParams.guests) || 2,
-        roomCount: 1,
-      })
-    : null;
+  const showBadge = availableCount !== null && availableCount !== undefined;
+  const isAvailable = showBadge ? availableCount > 0 && !capacityExceeded : true;
 
   return (
     <article className="ls-public-room-card">
       <Link to={roomUrl} className="ls-public-room-card__media" aria-label={`Inspect ${room.name}`}>
-        <img src={coverImage} alt={coverAlt} loading="lazy" />
+        <img
+          src={coverImage}
+          alt={coverAlt}
+          onError={applyImageFallback(FALLBACK_ROOM_IMAGE)}
+        />
       </Link>
 
       <div className="ls-public-room-card__body">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-          <span className="ls-eyebrow">{room.category}</span>
-          {availability && (
+          <span className="ls-eyebrow">{room.category || 'Suite & Room'}</span>
+          {showBadge && (
             <Badge
               variant={
-                !availability.isAvailable
-                  ? 'danger'
-                  : availability.remainingRooms <= 2
-                    ? 'warning'
-                    : 'success'
+                !isAvailable ? 'danger' : availableCount <= 2 ? 'warning' : 'success'
               }
               size="sm"
               dot
             >
-              {!availability.isAvailable
-                ? availability.hasInventory
-                  ? `Max ${room.maxOccupancy} Guests`
-                  : 'Sold Out for Dates'
-                : availability.remainingRooms <= 2
-                  ? `Only ${availability.remainingRooms} Left`
-                  : 'Available'}
+              {capacityExceeded
+                ? `Max ${room.maxOccupancy} Guests`
+                : availableCount <= 0
+                  ? 'Sold Out for Dates'
+                  : availableCount <= 2
+                    ? `Only ${availableCount} Left`
+                    : `${availableCount} Available`}
             </Badge>
           )}
         </div>
@@ -83,13 +86,17 @@ const RoomCard = ({
             <FiUsers size={14} className="text-gold-aa" aria-hidden="true" />
             <span>Up to {room.maxOccupancy} guests</span>
           </span>
-          <span className="ls-public-room-card__spec">
-            <FiMaximize2 size={14} className="text-gold-aa" aria-hidden="true" />
-            <span>{room.size} m²</span>
-          </span>
-          <span className="ls-public-room-card__spec">
-            <span>{room.bedConfiguration}</span>
-          </span>
+          {room.size != null && (
+            <span className="ls-public-room-card__spec">
+              <FiMaximize2 size={14} className="text-gold-aa" aria-hidden="true" />
+              <span>{room.size} m²</span>
+            </span>
+          )}
+          {room.bedConfiguration && (
+            <span className="ls-public-room-card__spec">
+              <span>{room.bedConfiguration}</span>
+            </span>
+          )}
           {room.view && (
             <span className="ls-public-room-card__spec">
               <FiCompass size={14} className="text-gold-aa" aria-hidden="true" />
@@ -132,4 +139,3 @@ const RoomCard = ({
 };
 
 export default RoomCard;
-

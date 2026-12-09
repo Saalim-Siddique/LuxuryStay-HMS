@@ -29,14 +29,16 @@ export const formatDateTime = (date) => {
 };
 
 /**
- * Format currency: formatCurrency(1500, 'USD') → "$1,500.00"
+ * Format currency: formatCurrency(1500, 'PKR') → "PKR 1,500"
  */
-export const formatCurrency = (amount, currency = 'USD') => {
+export const formatCurrency = (amount, currency = 'PKR') => {
   if (amount == null) return '—';
+  const cur = currency || 'PKR';
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency,
-    minimumFractionDigits: 2,
+    currency: cur,
+    minimumFractionDigits: cur === 'PKR' ? 0 : 2,
+    maximumFractionDigits: 2,
   }).format(amount);
 };
 

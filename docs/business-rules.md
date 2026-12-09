@@ -40,25 +40,68 @@ No other transitions are permitted. The service layer must reject invalid state 
 
 ---
 
-### BR-04 – Booking Financial Calculation
-All financial fields are computed on the server; never trusted from the client.
+### BR-04 – Booking & Invoice Financial Calculation (Configurable Pricing & Tax Policy)
+All financial fields are computed on the server by the single authoritative pricing engine (`server/src/modules/pricing/pricing.service.js`); never trusted from the client.
 
+Every hotel configures its own `pricingPolicy` (edited only by that hotel's `hotelAdmin` or `superAdmin`; `superAdmin` manages system-wide defaults inherited by new hotels without overrides):
+- **Standard Tax (`standardTax`):** `enabled`, `rate` (0–100%), and individual taxability toggles (`applyToServiceCharge`, `applyToResortFee`, `applyToCityTax`, `applyToAdditionalServices`).
+- **Service Charge (`serviceCharge`):** `enabled`, `rate` (0–100%), `appliesTo` (`roomOnly` or `roomAndServices`), `taxable`.
+- **Resort Fee (`resortFee`):** `enabled`, `amount` (>= 0), `basis` (`perRoomPerNight` or `perGuestPerNight`), `taxable`.
+- **City Tax (`cityTax`):** `enabled`, `amount` (>= 0), `basis` (`perAdultPerNight`, `perChildPerNight`, or `perGuestPerNight`), `exemptChildren` (supported for `perGuestPerNight`), `taxable`.
+- **Cancellation Fee (`cancellationFee`):** `enabled`, `percentage` (0–100%), `basis` (`roomSubtotal`, `discountedRoomSubtotal`, `totalBookingAmount`), `freeCancellationHours` (0–720).
+- **Calculation Preferences (`calculationPreferences`):** `includeAdditionalServicesInServiceCharge`, `discountApplication` (`beforeServiceCharge` | `afterServiceCharge`), `discountTaxApplication` (`beforeTax` | `afterTax`), `eligibleServiceCategories` (default `['service', 'food', 'laundry', 'restaurant', 'other']`).
+
+**Authoritative Calculation Order:**
 ```
-totalNights   = dayDiff(checkOutDate, checkInDate)
-subtotal      = ratePerNight × totalNights
-taxAmount     = subtotal × (hotel.taxRate / 100)
-totalAmount   = subtotal + taxAmount - discountAmount
-balanceDue    = totalAmount - depositAmount
+totalNights       = dayDiff(checkOutDate, checkInDate)
+roomSubtotal      = round2(ratePerNight × totalNights)
+servicesSubtotal  = round2(sum(additionalServiceLineTotals))
+subtotal          = round2(roomSubtotal + servicesSubtotal)
+
+serviceChargeBase = (roomSubtotal + eligibleServices) [- discount if beforeServiceCharge]
+serviceCharge     = round2(serviceChargeBase × (serviceCharge.rate / 100)) if enabled else 0
+
+resortFee         = round2(resortFee.amount × (perGuest ? guests * nights : nights)) if enabled else 0
+cityTax           = round2(cityTax.amount × billableGuests * nights) if enabled else 0
+
+taxableBase       = roomSubtotal
+                  + (applyToAdditionalServices ? taxableServices : 0)
+                  + (applyToServiceCharge ? serviceCharge : 0)
+                  + (applyToResortFee ? resortFee : 0)
+                  + (applyToCityTax ? cityTax : 0)
+                  [- discount if beforeTax]
+taxAmount         = round2(taxableBase × (standardTax.rate / 100)) if standardTax.enabled else 0
+
+totalAmount       = round2(max(0, subtotal + serviceCharge + resortFee + cityTax + taxAmount - discountAmount))
+balanceDue        = round2(max(0, totalAmount - amountPaid))
 ```
+
+### BR-04A – Historical Pricing Snapshots & Audited Repricing
+- At booking creation (and walk-in check-in), the server persists `Booking.pricingSnapshot` containing the complete normalized policy, rates, calculation bases, taxability flags, and itemized breakdown.
+- Invoices copy `Booking.pricingSnapshot` into `Invoice.pricingSnapshot`. Subsequent invoice charges and discounts recalculate strictly using that saved snapshot policy.
+- Updating hotel settings never silently alters existing bookings, issued invoices, or historical financial records.
+- Any repricing of an existing booking against current hotel policy requires an explicit, audited call to `POST /api/v1/bookings/:id/reprice` by `manager`, `hotelAdmin`, or `superAdmin` with a mandatory audit `reason` (min 5 chars). Repricing is blocked (`409`) if an issued/paid invoice already exists.
 
 ---
 
-### BR-05 – Guest Self-Cancellation Window
+### BR-05 – Guest Self-Cancellation Window & Late Cancellation Fees
 A guest may cancel their own booking only if:
-- Current datetime is earlier than `checkInDate − settings.bookingPolicy.cancellationWindowHours`
+- Current datetime is earlier than `checkInDate − pricingSnapshot.policy.cancellationFee.freeCancellationHours`
 - Booking status is `pending` or `confirmed`
 
-After the window closes, only staff with manager or higher role may cancel.
+After the window closes, only staff with `manager` or higher role may cancel.
+
+**Cancellation Fee & Deposit Rules:**
+- Cancellation eligibility and fee amount are evaluated strictly from the booking's saved `pricingSnapshot`.
+- If within the free cancellation window or `cancellationFee` is disabled / 0%:
+  - If `netPaid > 0`, cancellation is blocked (`409`) until recorded payments are manually refunded.
+  - Unpaid active invoices are auto-voided.
+- If outside the free cancellation window and `cancellationFee` > 0:
+  - Fee is computed on `roomSubtotal`, `discountedRoomSubtotal`, or `totalBookingAmount` per the snapshot.
+  - Existing payments and `refundHistory` are preserved without automatic refunds or card charges.
+  - Any superseded stay invoice is marked `void` and a dedicated `Cancellation Fee Invoice` (`isCancellationInvoice: true`) is issued with existing net payments linked:
+    - `balanceDue = max(0, feeAmount - netPaid)`
+    - `refundableCredit = max(0, netPaid - feeAmount)` (retained for manual Manager refund review).
 
 ---
 

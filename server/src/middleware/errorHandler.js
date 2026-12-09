@@ -1,6 +1,6 @@
 'use strict';
 
-const { NODE_ENV } = require('../config/env');
+const { IS_PRODUCTION } = require('../config/env');
 const logger = require('../utils/logger');
 
 /**
@@ -11,71 +11,97 @@ const logger = require('../utils/logger');
  *  - AppError (operational, known statusCode)
  *  - Mongoose ValidationError, duplicate key (11000), CastError
  *  - JWT errors
+ *  - Malformed / oversized JSON bodies
+ *  - CORS rejections
+ *  - Database availability errors
  *  - Generic / unexpected errors
  */
 // eslint-disable-next-line no-unused-vars
 const errorHandler = (err, req, res, next) => {
-  // Log the full error in development; message-only in production
-  if (NODE_ENV === 'development') {
+  const requestId = req.id || null;
+
+  // Expected client errors are logged as one line; unexpected errors keep the
+  // stack in development and never leak internals to the client in production.
+  if (err.isOperational && err.statusCode < 500) {
+    logger.warn(`${err.statusCode} ${err.message}`);
+  } else if (!IS_PRODUCTION) {
     logger.error(err);
   } else {
-    logger.error(err.message);
+    logger.error(`${err.name || 'Error'}: ${err.message}`);
   }
+
+  const send = (statusCode, message, errors = null) => {
+    const payload = { success: false, message };
+    if (errors) payload.errors = errors;
+    if (requestId) payload.requestId = requestId;
+    return res.status(statusCode).json(payload);
+  };
 
   // ── Operational errors (thrown via AppError) ──────────────────────────────
   if (err.isOperational) {
-    return res.status(err.statusCode).json({
-      success: false,
-      message: err.message,
-    });
+    return send(err.statusCode, err.message, err.errors || null);
+  }
+
+  // ── Malformed JSON body ───────────────────────────────────────────────────
+  if (err.type === 'entity.parse.failed' || (err instanceof SyntaxError && err.status === 400 && 'body' in err)) {
+    return send(400, 'Malformed JSON payload.');
+  }
+
+  // ── Oversized body ────────────────────────────────────────────────────────
+  if (err.type === 'entity.too.large') {
+    return send(413, 'Request payload is too large.');
   }
 
   // ── Mongoose validation error ─────────────────────────────────────────────
-  if (err.name === 'ValidationError') {
-    const errors = Object.values(err.errors).map((e) => ({
-      field:   e.path,
-      message: e.message,
+  if (err.name === 'ValidationError' && err.errors) {
+    const errors = Object.values(err.errors).map((entry) => ({
+      field: entry.path,
+      message: entry.message,
     }));
-    return res.status(422).json({ success: false, message: 'Validation failed.', errors });
+    return send(422, 'Validation failed.', errors);
   }
 
   // ── Mongoose duplicate key ────────────────────────────────────────────────
   if (err.code === 11000) {
-    const field = Object.keys(err.keyValue)[0];
-    return res.status(409).json({
-      success: false,
-      message: `A record with that ${field} already exists.`,
-    });
+    const field = err.keyValue ? Object.keys(err.keyValue)[0] : 'value';
+    return send(409, `A record with that ${field} already exists.`);
   }
 
-  // ── Mongoose cast error (invalid ObjectId) ────────────────────────────────
+  // ── Mongoose cast error (invalid ObjectId / value) ───────────────────────
   if (err.name === 'CastError') {
-    return res.status(400).json({
-      success: false,
-      message: `Invalid value for field: ${err.path}`,
-    });
+    return send(400, `Invalid value for field: ${err.path}`);
+  }
+
+  // ── Database availability ─────────────────────────────────────────────────
+  if (
+    err.name === 'MongooseServerSelectionError' ||
+    err.name === 'MongoServerSelectionError' ||
+    err.name === 'MongoNetworkError' ||
+    err.name === 'MongooseTimeoutError'
+  ) {
+    return send(503, 'The database is temporarily unavailable. Please try again.');
   }
 
   // ── JWT errors ────────────────────────────────────────────────────────────
   if (err.name === 'JsonWebTokenError') {
-    return res.status(401).json({ success: false, message: 'Invalid token.' });
+    return send(401, 'Invalid token.');
   }
   if (err.name === 'TokenExpiredError') {
-    return res.status(401).json({ success: false, message: 'Token has expired.' });
+    return send(401, 'Token has expired.');
   }
 
-  // ── CORS error ────────────────────────────────────────────────────────────
+  // ── CORS rejection ────────────────────────────────────────────────────────
   if (err.message && err.message.startsWith('CORS:')) {
-    return res.status(403).json({ success: false, message: err.message });
+    return send(403, 'This origin is not allowed to call the API.');
   }
 
-  // ── Generic / unhandled (do not leak internals in production) ─────────────
+  // ── Generic / unhandled (never leak internals in production) ──────────────
   const statusCode = err.statusCode || err.status || 500;
-  const message = statusCode < 500 || NODE_ENV !== 'production'
+  const message = statusCode < 500 || !IS_PRODUCTION
     ? err.message || 'An error occurred.'
     : 'Internal server error.';
 
-  return res.status(statusCode).json({ success: false, message });
+  return send(statusCode, message);
 };
 
 module.exports = errorHandler;

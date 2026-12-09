@@ -1,108 +1,213 @@
-import { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import toast from 'react-hot-toast';
 import authService from '../services/authService';
-import { setAccessToken, clearAccessToken } from '../services/api';
+import { clearAccessToken, setAccessToken, setOnUnauthorized } from '../services/api';
+import {
+  PERMISSION_GROUP_LABELS,
+  ROLE_LABELS,
+  ROLES,
+  hasPermission as checkPermission,
+  hasPermissionGroup as checkPermissionGroup,
+  resolveUserPermissions,
+} from '../utils/constants';
 
-/**
- * AuthContext – manages authentication state.
- *
- * Token strategy:
- *  - accessToken  : held in-memory inside api.js (setAccessToken / getAccessToken).
- *                   It is NEVER written to localStorage or sessionStorage.
- *  - refreshToken : httpOnly Secure cookie managed entirely by the server.
- *                   JS cannot read it; it is sent automatically by the browser.
- *  - user profile : non-sensitive shape { id, fullName, email, role, hotelIds }
- *                   persisted to localStorage so the UI can be restored after a
- *                   hard refresh. The page will re-validate via /auth/refresh on
- *                   mount before showing protected content.
- *
- * Session restore on page reload:
- *  1. Load user profile from localStorage (UI skeleton).
- *  2. Call /auth/refresh — if the httpOnly cookie is still valid the server
- *     returns a fresh accessToken which is stored in memory.
- *  3. If refresh fails (cookie expired / revoked), user profile is cleared
- *     and the user sees the login page.
- */
 const AuthContext = createContext(null);
 
+// Deduplicates the initial session-restore call across React StrictMode double-mounts.
+let _bootstrapPromise = null;
+
+const computeInitials = (name = '') =>
+  String(name)
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || 'LS';
+
+const normalizeUser = (raw) => {
+  if (!raw) return null;
+  const id = String(raw.id || raw._id || raw.userId || raw.guestId || '');
+  const fullName =
+    raw.fullName ||
+    [raw.firstName, raw.lastName].filter(Boolean).join(' ').trim() ||
+    raw.email ||
+    'User';
+  const role = raw.role || ROLES.GUEST;
+  const isGuest = role === ROLES.GUEST;
+  const permissionGroups = Array.isArray(raw.permissionGroups) ? raw.permissionGroups : [];
+  const customPermissions = Array.isArray(raw.customPermissions) ? raw.customPermissions : [];
+  const hydrated = {
+    ...raw,
+    role,
+    permissionGroups,
+    customPermissions,
+    permissions: Array.isArray(raw.permissions) ? raw.permissions : [],
+  };
+  const permissions = resolveUserPermissions(hydrated);
+  const permissionGroupLabels = permissionGroups.map((g) => PERMISSION_GROUP_LABELS[g] || g);
+
+  return {
+    ...hydrated,
+    id,
+    _id: raw._id || id,
+    userId: raw.userId || id,
+    guestId: isGuest ? raw.guestId || id : raw.guestId || null,
+    fullName,
+    role,
+    roleLabel:
+      role === ROLES.STAFF && permissionGroupLabels.length
+        ? `Staff (${permissionGroupLabels.join(', ')})`
+        : raw.roleLabel || ROLE_LABELS[role] || role,
+    permissionGroups,
+    permissionGroupLabels,
+    customPermissions,
+    hotelIds: Array.isArray(raw.hotelIds) ? raw.hotelIds.map(String) : [],
+    permissions,
+    avatarInitials: raw.avatarInitials || computeInitials(fullName),
+  };
+};
+
 export const AuthProvider = ({ children }) => {
-  const [user, setUser]       = useState(null);  // non-sensitive profile only
-  const [loading, setLoading] = useState(true);  // true while restoring session
+  const [user, setUser] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const userRef = useRef(null);
 
-  // ── Session restore on mount ──────────────────────────────────────────────
   useEffect(() => {
-    const restoreSession = async () => {
-      const storedUser = localStorage.getItem('hms_user');
+    userRef.current = user;
+  }, [user]);
 
-      if (!storedUser) {
-        setLoading(false);
-        return;
+  useEffect(() => {
+    setOnUnauthorized(() => {
+      const wasAuthenticated = Boolean(userRef.current);
+      clearAccessToken();
+      setUser(null);
+      if (wasAuthenticated) {
+        toast.error('Your session has expired. Please sign in again.');
       }
+    });
 
+    return () => setOnUnauthorized(null);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    const restoreSession = async () => {
       try {
-        setUser(JSON.parse(storedUser));
+        if (!_bootstrapPromise) {
+          _bootstrapPromise = authService.refreshToken().finally(() => {
+            _bootstrapPromise = null;
+          });
+        }
+        const session = await _bootstrapPromise;
+        if (!active) return;
 
-        // Attempt silent token refresh using the httpOnly refresh-token cookie
-        const { accessToken } = await authService.refreshToken();
-        setAccessToken(accessToken);
+        if (session?.accessToken) {
+          setAccessToken(session.accessToken);
+          const profile = session.user || (await authService.getMe());
+          if (active) setUser(normalizeUser(profile));
+        } else {
+          setUser(null);
+        }
       } catch {
-        // Cookie expired or revoked — clear everything
-        setUser(null);
+        // No active refresh cookie or expired session — leave visitor unauthenticated.
         clearAccessToken();
-        localStorage.removeItem('hms_user');
+        if (active) setUser(null);
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     };
 
     restoreSession();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
-  // ── login ─────────────────────────────────────────────────────────────────
-  const login = useCallback(async (email, password, isGuest = false) => {
-    const data = isGuest
-      ? await authService.loginGuest(email, password)
-      : await authService.loginStaff(email, password);
-
-    // Store access token in memory only
-    setAccessToken(data.accessToken);
-
-    // Persist non-sensitive profile to localStorage for UI restore
-    setUser(data.user);
-    localStorage.setItem('hms_user', JSON.stringify(data.user));
-
-    return data.user;
+  const login = useCallback(async (identifier, password, mode = 'staff') => {
+    const result =
+      mode === 'guest'
+        ? await authService.loginGuest(identifier, password)
+        : await authService.loginStaff(identifier, password);
+    const profile = normalizeUser(result?.user);
+    if (!profile) {
+      throw new Error('Authentication succeeded without a user profile.');
+    }
+    setUser(profile);
+    return profile;
   }, []);
 
-  // ── logout ────────────────────────────────────────────────────────────────
+  const registerGuest = useCallback(async (payload) => {
+    const result = await authService.registerGuest(payload);
+    const profile = normalizeUser(result?.user);
+    if (!profile) {
+      throw new Error('Registration succeeded without a guest profile.');
+    }
+    setUser(profile);
+    return profile;
+  }, []);
+
+  const refreshProfile = useCallback(async () => {
+    const profile = await authService.getMe();
+    const normalized = normalizeUser(profile);
+    setUser(normalized);
+    return normalized;
+  }, []);
+
+  const updateProfile = useCallback((updates) => {
+    setUser((prev) => (prev ? normalizeUser({ ...prev, ...updates }) : prev));
+  }, []);
+
+  const changePassword = useCallback(async (currentPassword, newPassword) => {
+    const res = await authService.changePassword(currentPassword, newPassword);
+    clearAccessToken();
+    setUser(null);
+    return res;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
-      // Server invalidates the refresh-token cookie (rotation + blacklist)
       await authService.logout();
     } catch {
-      // Always clear client state even if server call fails
+      // Clear local session state even if network logout fails.
     } finally {
-      setUser(null);
       clearAccessToken();
-      localStorage.removeItem('hms_user');
+      localStorage.removeItem('hms_active_hotel');
+      setUser(null);
     }
   }, []);
 
-  const value = {
-    user,
-    loading,
-    isAuthenticated: !!user,
-    role: user?.role || null,
-    login,
-    logout,
-  };
-
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  return (
+    <AuthContext.Provider
+      value={{
+        user,
+        loading,
+        isAuthenticated: Boolean(user),
+        role: user?.role || null,
+        permissionGroups: user?.permissionGroups || [],
+        permissions: user?.permissions || [],
+        hasPermission: (perm) => checkPermission(user, perm),
+        hasPermissionGroup: (group) => checkPermissionGroup(user, group),
+        login,
+        registerGuest,
+        refreshProfile,
+        updateProfile,
+        changePassword,
+        logout,
+      }}
+    >
+      {children}
+    </AuthContext.Provider>
+  );
 };
 
 export const useAuth = () => {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within <AuthProvider>');
-  return ctx;
+  const context = useContext(AuthContext);
+  if (!context) throw new Error('useAuth must be used within <AuthProvider>');
+  return context;
 };
 
 export default AuthContext;

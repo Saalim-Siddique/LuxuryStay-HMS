@@ -16,7 +16,7 @@ import {
   FiWifi,
   FiWind,
 } from 'react-icons/fi';
-import { getAmenityMeta } from '../../data/public';
+import useCms from '../../hooks/useCms';
 
 const ICON_MAP = {
   droplet: FiDroplet,
@@ -41,6 +41,7 @@ const ICON_MAP = {
  * AmenityList – Structured hotel & suite amenity matrix with uniform Feather icons.
  */
 const AmenityList = ({ amenities = [], grouped = false, limit = null, className = '' }) => {
+  const { getAmenityMeta } = useCms();
   const resolved = (limit ? amenities.slice(0, limit) : amenities).map(getAmenityMeta);
 
   if (!resolved.length) return null;

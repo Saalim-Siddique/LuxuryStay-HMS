@@ -1,16 +1,21 @@
 'use strict';
 
-const { NODE_ENV } = require('../config/env');
+const { buildPaginationMeta } = require('./pagination');
 
 /**
  * Centralised API response helpers.
  * Always use these in controllers – never construct response objects manually.
+ *
+ * Success envelope:
+ *   { success: true, message, data?, meta? }
+ * Error envelope:
+ *   { success: false, message, errors? }
  */
 
 const success = (res, data = null, message = 'Success', statusCode = 200, meta = null) => {
   const payload = { success: true, message };
-  if (data !== null) payload.data = data;
-  if (meta !== null) payload.meta = meta;
+  if (data !== null && data !== undefined) payload.data = data;
+  if (meta !== null && meta !== undefined) payload.meta = meta;
   return res.status(statusCode).json(payload);
 };
 
@@ -20,16 +25,12 @@ const created = (res, data = null, message = 'Resource created successfully') =>
 
 const error = (res, message = 'An error occurred', statusCode = 500, errors = null) => {
   const payload = { success: false, message };
-  if (errors !== null) payload.errors = errors;
+  if (errors !== null && errors !== undefined) payload.errors = errors;
   return res.status(statusCode).json(payload);
 };
 
 const validationError = (res, errors) => {
-  return res.status(422).json({
-    success: false,
-    message: 'Validation failed.',
-    errors,
-  });
+  return error(res, 'Validation failed.', 422, errors);
 };
 
 const notFound = (res, message = 'Resource not found') => {
@@ -49,13 +50,17 @@ const conflict = (res, message = 'Resource conflict') => {
 };
 
 const paginated = (res, data, page, limit, totalCount, message = 'Success') => {
-  return success(res, data, message, 200, {
-    page: parseInt(page, 10),
-    limit: parseInt(limit, 10),
-    totalCount,
-    totalPages: Math.ceil(totalCount / limit),
-  });
+  return success(res, data, message, 200, buildPaginationMeta(page, limit, totalCount));
 };
 
-module.exports = { success, created, error, validationError, notFound, unauthorized, forbidden, conflict, paginated };
-
+module.exports = {
+  success,
+  created,
+  error,
+  validationError,
+  notFound,
+  unauthorized,
+  forbidden,
+  conflict,
+  paginated,
+};

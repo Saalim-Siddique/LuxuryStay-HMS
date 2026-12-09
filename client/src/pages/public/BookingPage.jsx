@@ -8,45 +8,25 @@ import {
   FiCheckCircle,
   FiInfo,
   FiPrinter,
-  FiTag,
 } from 'react-icons/fi';
-import { Badge, Breadcrumb, Button, Input, Select, Textarea } from '../../components';
-import { BookingSummary, DateRangeSelector, PublicLayout } from '../../components/public';
 import {
-  OFFERS_DATA,
-  calculateStayPricing,
-  checkRoomAvailability,
-  formatFullAddress,
-  getAllActiveHotels,
-  getDefaultStayDates,
-  getOfferByIdentifier,
-  getRoomTypesForHotel,
-} from '../../data/public';
+  Badge,
+  Breadcrumb,
+  Button,
+  EmptyState,
+  ErrorState,
+  Input,
+  LoadingSpinner,
+  Select,
+  Textarea,
+} from '../../components';
+import { BookingSummary, DateRangeSelector, PublicLayout, SeoHead } from '../../components/public';
+import { useAuth } from '../../context/AuthContext';
+import useCms from '../../hooks/useCms';
+import { bookingService, hotelService, roomTypeService } from '../../services';
+import { ROLES } from '../../utils/constants';
 import { calcNights, formatCurrency, formatDate } from '../../utils/formatters';
-
-const ARRIVAL_WINDOWS = [
-  { value: '15:00 - 17:00', label: '15:00 – 17:00 (Standard Arrival)' },
-  { value: '17:00 - 20:00', label: '17:00 – 20:00 (Evening Arrival)' },
-  { value: '20:00 - 23:00', label: '20:00 – 23:00 (Late Evening Arrival)' },
-  { value: 'early-request', label: 'Prior to 15:00 (Early Check-in Request)' },
-];
-
-const COUNTRY_OPTIONS = [
-  'Switzerland',
-  'United Kingdom',
-  'United States',
-  'France',
-  'Italy',
-  'Germany',
-  'Japan',
-  'United Arab Emirates',
-  'Saudi Arabia',
-  'Spain',
-  'Singapore',
-  'Canada',
-  'Australia',
-  'Other',
-];
+import { formatFullAddress, getDefaultStayDates, normalizePublicHotel } from '../../utils/publicHelpers';
 
 const ADULTS_OPTIONS = [1, 2, 3, 4, 5, 6].map((n) => ({
   value: String(n),
@@ -58,19 +38,8 @@ const CHILDREN_OPTIONS = [0, 1, 2, 3, 4].map((n) => ({
   label: n === 0 ? 'No Children' : `${n} ${n === 1 ? 'Child' : 'Children'}`,
 }));
 
-const INITIAL_GUEST = {
-  firstName: '',
-  lastName: '',
-  email: '',
-  phone: '',
-  country: 'Switzerland',
-  arrivalWindow: '15:00 - 17:00',
-  specialRequests: '',
-  acceptedTerms: false,
-};
-
 /**
- * BookingPage – Complete reservation interface with live pricing breakdown, validation, and confirmation folio (`/booking`).
+ * BookingPage – Live reservation workflow backed by availability checks, guest auth, and /api/v1/bookings.
  */
 const BookingPage = () => {
   const [searchParams] = useSearchParams();
@@ -78,26 +47,19 @@ const BookingPage = () => {
 };
 
 const BookingFlow = ({ searchParams }) => {
-  const hotels = useMemo(() => getAllActiveHotels(), []);
+  const { user, login, registerGuest } = useAuth();
+  const { siteConfig } = useCms();
   const [defaults] = useState(() => getDefaultStayDates(14, 3));
+  const bookingCopy = siteConfig?.pageCopy?.bookingPage || {};
+  const bookingSeo = siteConfig?.seo?.pages?.booking || {};
 
-  const initialHotelSlug = searchParams.get('hotel') || hotels[0]?.slug;
-  const matchedInitialHotel =
-    hotels.find((h) => h.slug === initialHotelSlug) || hotels[0];
+  const [hotels, setHotels] = useState([]);
+  const [loadingCatalog, setLoadingCatalog] = useState(true);
+  const [catalogError, setCatalogError] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
 
-  const [selectedHotelSlug, setSelectedHotelSlug] = useState(matchedInitialHotel.slug);
-
-  const hotelRooms = useMemo(
-    () => getRoomTypesForHotel(selectedHotelSlug),
-    [selectedHotelSlug]
-  );
-
-  const initialRoomSlug = searchParams.get('room');
-  const [selectedRoomSlug, setSelectedRoomSlug] = useState(() => {
-    const found = hotelRooms.find((r) => r.slug === initialRoomSlug);
-    return (found || hotelRooms[0])?.slug || '';
-  });
-
+  const [selectedHotelSlug, setSelectedHotelSlug] = useState(searchParams.get('hotel') || '');
+  const [selectedRoomSlug, setSelectedRoomSlug] = useState(searchParams.get('room') || '');
   const [checkIn, setCheckIn] = useState(searchParams.get('checkIn') || defaults.checkIn);
   const [checkOut, setCheckOut] = useState(searchParams.get('checkOut') || defaults.checkOut);
   const [adults, setAdults] = useState(() => {
@@ -105,70 +67,156 @@ const BookingFlow = ({ searchParams }) => {
     return paramGuests > 0 ? Math.min(6, paramGuests) : 2;
   });
   const [childrenCount, setChildrenCount] = useState(0);
-  const [roomCount, setRoomCount] = useState(() => {
-    const paramRooms = Number(searchParams.get('roomCount'));
-    return paramRooms > 0 ? Math.min(4, paramRooms) : 1;
+
+  const [authMode, setAuthMode] = useState('register'); // 'register' | 'login'
+  const [guestForm, setGuestForm] = useState({
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    password: '',
+    specialRequests: '',
+    acceptedTerms: false,
   });
 
-  const initialOffer = getOfferByIdentifier(searchParams.get('offer') || '');
-  const [offerCodeInput, setOfferCodeInput] = useState(initialOffer?.code || '');
-  const [activeOffer, setActiveOffer] = useState(initialOffer);
-
-  const [guest, setGuest] = useState(INITIAL_GUEST);
+  const [availRaw, setAvailRaw] = useState({
+    key: '',
+    remainingRooms: 0,
+    pricing: null,
+    error: '',
+  });
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
-  const [confirmedReservation, setConfirmedReservation] = useState(null);
+  const [confirmedBooking, setConfirmedBooking] = useState(null);
 
   useEffect(() => {
-    document.title = confirmedReservation
-      ? `Folio ${confirmedReservation.reference} — LuxuryStay`
-      : 'Reserve a Stay — LuxuryStay';
-  }, [confirmedReservation]);
+    let active = true;
+    const loadCatalog = async () => {
+      setLoadingCatalog(true);
+      setCatalogError('');
+      try {
+        const [hotelsRes, roomTypesRes] = await Promise.all([
+          hotelService.getPublic({ limit: 100 }),
+          roomTypeService.getPublic({ limit: 100 }),
+        ]);
+        if (!active) return;
+
+        const normalized = (hotelsRes.items || []).map((h) =>
+          normalizePublicHotel(h, roomTypesRes.items || [])
+        );
+        setHotels(normalized);
+
+        if (normalized.length > 0) {
+          const initialHotel =
+            normalized.find((h) => h.slug === searchParams.get('hotel')) || normalized[0];
+          setSelectedHotelSlug(initialHotel.slug);
+          const initialRoom =
+            initialHotel.rooms.find(
+              (r) =>
+                r.slug === searchParams.get('room') ||
+                String(r.id) === searchParams.get('room')
+            ) || initialHotel.rooms[0];
+          setSelectedRoomSlug(initialRoom?.slug || '');
+        }
+      } catch (err) {
+        if (!active) return;
+        setCatalogError(err?.message || 'Unable to load booking catalog.');
+      } finally {
+        if (active) setLoadingCatalog(false);
+      }
+    };
+    loadCatalog();
+    return () => {
+      active = false;
+    };
+  }, [searchParams, reloadTick]);
+
+  // Pre-fill guest details when already signed in as a guest
+  useEffect(() => {
+    if (user?.role === ROLES.GUEST) {
+      setGuestForm((prev) => ({
+        ...prev,
+        firstName: user.firstName || user.fullName?.split(' ')[0] || prev.firstName,
+        lastName: user.lastName || user.fullName?.split(' ').slice(1).join(' ') || prev.lastName,
+        email: user.email || prev.email,
+        phone: user.phone || prev.phone,
+      }));
+    }
+  }, [user]);
 
   const selectedHotel = useMemo(
-    () => hotels.find((h) => h.slug === selectedHotelSlug) || hotels[0],
+    () => hotels.find((h) => h.slug === selectedHotelSlug) || hotels[0] || null,
     [hotels, selectedHotelSlug]
   );
 
+  const hotelRooms = useMemo(() => selectedHotel?.rooms || [], [selectedHotel]);
+
   const selectedRoom = useMemo(
-    () => hotelRooms.find((r) => r.slug === selectedRoomSlug) || hotelRooms[0],
+    () => hotelRooms.find((r) => r.slug === selectedRoomSlug) || hotelRooms[0] || null,
     [hotelRooms, selectedRoomSlug]
   );
 
   const totalGuests = adults + childrenCount;
   const nights = calcNights(checkIn, checkOut);
   const datesValid = Boolean(checkIn && checkOut && nights > 0);
+  const capacityOk = selectedRoom ? totalGuests <= Number(selectedRoom.maxOccupancy || 1) : false;
 
-  const availability = useMemo(
-    () =>
-      checkRoomAvailability(selectedRoom, {
-        checkIn,
-        checkOut,
-        guests: totalGuests,
-        roomCount,
-      }),
-    [selectedRoom, checkIn, checkOut, totalGuests, roomCount]
-  );
+  const availRequestKey =
+    selectedHotel && selectedRoom && datesValid
+      ? `${selectedHotel.id}:${selectedRoom.id}:${checkIn}:${checkOut}:${adults}:${childrenCount}`
+      : '';
 
-  const pricing = useMemo(
-    () =>
-      calculateStayPricing({
-        hotel: selectedHotel,
-        room: selectedRoom,
-        checkIn,
-        checkOut,
-        roomCount,
-        guests: totalGuests,
-        offer: activeOffer,
-      }),
-    [selectedHotel, selectedRoom, checkIn, checkOut, roomCount, totalGuests, activeOffer]
-  );
+  const availState = !availRequestKey
+    ? { loading: false, remainingRooms: 0, pricing: null, error: '' }
+    : availRaw.key === availRequestKey
+      ? { loading: false, ...availRaw }
+      : { loading: true, remainingRooms: 0, pricing: null, error: '' };
+
+  // Live availability and server-calculated estimated pricing
+  useEffect(() => {
+    if (!availRequestKey) {
+      return;
+    }
+
+    let active = true;
+
+    bookingService
+      .checkAvailability({
+        hotelId: selectedHotel.id,
+        roomTypeId: selectedRoom.id,
+        checkInDate: checkIn,
+        checkOutDate: checkOut,
+        adults,
+        children: childrenCount,
+        limit: 50,
+      })
+      .then((res) => {
+        if (!active) return;
+        const rooms = res.items || [];
+        const remainingRooms = res.meta?.totalCount ?? rooms.length;
+        const pricing = rooms[0]?.estimatedPricing || null;
+        setAvailRaw({ key: availRequestKey, remainingRooms, pricing, error: '' });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAvailRaw({
+          key: availRequestKey,
+          remainingRooms: 0,
+          pricing: null,
+          error: err?.message || 'Unable to check availability.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [availRequestKey, selectedHotel, selectedRoom, checkIn, checkOut, adults, childrenCount]);
 
   const hotelOptions = useMemo(
     () =>
       hotels.map((h) => ({
         value: h.slug,
-        label: `${h.name} — ${h.address.city}, ${h.address.country}`,
+        label: `${h.name} — ${h.address?.city || ''}, ${h.address?.country || ''}`,
       })),
     [hotels]
   );
@@ -177,148 +225,183 @@ const BookingFlow = ({ searchParams }) => {
     () =>
       hotelRooms.map((r) => ({
         value: r.slug,
-        label: `${r.name} (${formatCurrency(r.basePrice, selectedHotel.currency)}/night · max ${r.maxOccupancy} guests)`,
+        label: `${r.name} (${formatCurrency(r.basePrice, selectedHotel?.currency || 'USD')}/night · max ${r.maxOccupancy} guests)`,
       })),
     [hotelRooms, selectedHotel]
   );
 
-  const roomCountOptions = useMemo(() => {
-    const maxInv = Math.min(4, selectedRoom?.totalInventory || 4);
-    return Array.from({ length: maxInv }, (_, idx) => {
-      const c = idx + 1;
-      return { value: String(c), label: `${c} ${c === 1 ? 'Suite' : 'Suites'}` };
-    });
-  }, [selectedRoom]);
-
   const handleHotelChange = (e) => {
     const nextSlug = e.target.value;
     setSelectedHotelSlug(nextSlug);
-    const nextRooms = getRoomTypesForHotel(nextSlug);
-    setSelectedRoomSlug(nextRooms[0]?.slug || '');
-    setRoomCount(1);
+    const nextHotel = hotels.find((h) => h.slug === nextSlug);
+    setSelectedRoomSlug(nextHotel?.rooms?.[0]?.slug || '');
     setErrors((prev) => ({ ...prev, stay: '' }));
-  };
-
-  const handleRoomChange = (e) => {
-    setSelectedRoomSlug(e.target.value);
-    setRoomCount(1);
-    setErrors((prev) => ({ ...prev, stay: '' }));
-  };
-
-  const handleApplyOffer = () => {
-    const trimmed = offerCodeInput.trim();
-    if (!trimmed) {
-      setActiveOffer(null);
-      return;
-    }
-    const found = getOfferByIdentifier(trimmed);
-    if (!found) {
-      toast.error('Privilege code not recognized. Try HORIZON4, SANCTUARY15, or SUITE20.');
-      return;
-    }
-    setActiveOffer(found);
-    setOfferCodeInput(found.code);
-    toast.success(`Privilege code ${found.code} selected`);
   };
 
   const handleGuestChange = (field, value) => {
-    setGuest((prev) => ({ ...prev, [field]: value }));
-    if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: '' }));
-    }
+    setGuestForm((prev) => ({ ...prev, [field]: value }));
+    if (errors[field]) setErrors((prev) => ({ ...prev, [field]: '' }));
   };
+
+  const isGuestSignedIn = user?.role === ROLES.GUEST;
+  const isStaffSignedIn = Boolean(user && user.role !== ROLES.GUEST);
+  const isAvailable = datesValid && capacityOk && availState.remainingRooms > 0 && !availState.error;
 
   const validateForm = () => {
     const nextErrors = {};
+    if (!datesValid) nextErrors.checkOut = 'Check-out date must be at least one night after check-in.';
+    if (!capacityOk) {
+      nextErrors.stay = `Selected suite supports up to ${selectedRoom?.maxOccupancy || 1} guests.`;
+    } else if (availState.remainingRooms <= 0) {
+      nextErrors.stay = availState.error || 'No rooms of this suite category are available for those dates.';
+    }
 
-    if (!datesValid) {
-      nextErrors.checkOut = 'Check-out date must be at least one night after check-in.';
+    if (!isGuestSignedIn) {
+      if (authMode === 'register') {
+        if (!guestForm.firstName.trim()) nextErrors.firstName = 'First name is required.';
+        if (!guestForm.lastName.trim()) nextErrors.lastName = 'Last name is required.';
+        if (!guestForm.password || guestForm.password.length < 8 || !/[A-Za-z]/.test(guestForm.password) || !/\d/.test(guestForm.password)) {
+          nextErrors.password = 'Password must be 8+ characters with at least one letter and one number.';
+        }
+      } else if (!guestForm.password) {
+        nextErrors.password = 'Enter your guest account password to sign in.';
+      }
+      if (!guestForm.email.trim()) {
+        nextErrors.email = 'Email address is required.';
+      }
     }
-    if (!availability.isAvailable) {
-      nextErrors.stay = availability.reason || 'Selected suite or dates require adjustment.';
-    }
-    if (!guest.firstName.trim()) {
-      nextErrors.firstName = 'Please enter the primary guest’s first name.';
-    }
-    if (!guest.lastName.trim()) {
-      nextErrors.lastName = 'Please enter the primary guest’s last name.';
-    }
-    if (!guest.email.trim()) {
-      nextErrors.email = 'Please enter a valid email address for the folio summary.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(guest.email.trim())) {
-      nextErrors.email = 'Please enter a properly formatted email address.';
-    }
-    if (!guest.phone.trim()) {
-      nextErrors.phone = 'Please enter a contact telephone number.';
-    } else if (guest.phone.replace(/\D/g, '').length < 7) {
-      nextErrors.phone = 'Please enter at least 7 digits for telephone contact.';
-    }
-    if (!guest.acceptedTerms) {
-      nextErrors.acceptedTerms = 'Please confirm the prototype reservation terms to continue.';
+
+    if (!guestForm.acceptedTerms) {
+      nextErrors.acceptedTerms = 'Please acknowledge the reservation terms to continue.';
     }
 
     setErrors(nextErrors);
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submitting || isStaffSignedIn) return;
     if (!validateForm()) {
       toast.error('Please review highlighted fields before submitting.');
       return;
     }
 
     setSubmitting(true);
-    window.setTimeout(() => {
-      const refNum = `LS-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-      setConfirmedReservation({
-        reference: refNum,
-        createdAt: new Date().toISOString(),
-        hotel: selectedHotel,
-        room: selectedRoom,
-        checkIn,
-        checkOut,
+    try {
+      if (!isGuestSignedIn) {
+        if (authMode === 'register') {
+          await registerGuest({
+            firstName: guestForm.firstName.trim(),
+            lastName: guestForm.lastName.trim(),
+            email: guestForm.email.trim().toLowerCase(),
+            password: guestForm.password,
+            ...(guestForm.phone.trim() ? { phone: guestForm.phone.trim() } : {}),
+          });
+        } else {
+          await login(guestForm.email.trim().toLowerCase(), guestForm.password, 'guest');
+        }
+      }
+
+      const created = await bookingService.create({
+        hotelId: selectedHotel.id,
+        roomTypeId: selectedRoom.id,
+        checkInDate: checkIn,
+        checkOutDate: checkOut,
         adults,
-        childrenCount,
-        roomCount,
-        guest: { ...guest },
-        pricing: { ...pricing },
+        children: childrenCount,
+        ...(guestForm.specialRequests.trim()
+          ? { specialRequests: guestForm.specialRequests.trim() }
+          : {}),
       });
-      setSubmitting(false);
-      toast.success(`Reservation preview ${refNum} prepared`);
+
+      setConfirmedBooking(created);
+      toast.success(`Reservation ${created.bookingNumber} recorded.`);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    }, 450);
+    } catch (err) {
+      toast.error(err?.message || 'Unable to complete reservation.');
+    } finally {
+      setSubmitting(false);
+    }
   };
+
+  if (loadingCatalog) {
+    return (
+      <PublicLayout>
+        <section className="ls-public-section">
+          <div className="ls-public-container">
+            <LoadingSpinner size="md" showLabel label="Loading reservation options…" />
+          </div>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  if (catalogError) {
+    return (
+      <PublicLayout>
+        <section className="ls-public-section">
+          <div className="ls-public-container">
+            <ErrorState message={catalogError} onRetry={() => setReloadTick((t) => t + 1)} />
+          </div>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  if (!selectedHotel || !selectedRoom) {
+    return (
+      <PublicLayout>
+        <section className="ls-public-section">
+          <div className="ls-public-container">
+            <EmptyState
+              title="No active hotels or suites configured"
+              description="Once properties and room types are activated, reservations can be completed here."
+              action={{ label: 'Return Home', to: '/' }}
+            />
+          </div>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  const pageSeoTitle = confirmedBooking
+    ? `Folio ${confirmedBooking.bookingNumber} — ${siteConfig?.brand?.name || 'LuxuryStay'}`
+    : bookingSeo.title || 'Book Your Stay — LuxuryStay';
 
   return (
     <PublicLayout>
-      {/* Banner */}
+      <SeoHead title={pageSeoTitle} description={bookingSeo.description} />
       <section className="ls-public-page-banner">
         <div className="ls-public-container">
           <Breadcrumb
             items={[
               { label: 'Home', to: '/' },
               { label: 'Hotels', to: '/hotels' },
-              { label: confirmedReservation ? 'Confirmation Folio' : 'Reservation' },
+              { label: confirmedBooking ? 'Confirmation Folio' : 'Reservation' },
             ]}
             className="mb-3"
           />
 
           <div className="d-flex flex-wrap align-items-end justify-content-between gap-3">
             <div>
-              <span className="ls-eyebrow">Direct Reservations</span>
+              <span className="ls-eyebrow">{bookingCopy.eyebrow || 'Direct Booking'}</span>
               <h1 className="ls-public-page-banner__title">
-                {confirmedReservation ? 'Reservation Request Recorded' : 'Complete Your Reservation'}
+                {confirmedBooking
+                  ? bookingCopy.confirmedTitle || 'Reservation Confirmed'
+                  : bookingCopy.title || 'Complete Your Reservation'}
               </h1>
               <p className="ls-public-page-banner__desc">
-                {confirmedReservation
-                  ? 'Review your itemized stay folio below. No payment has been processed in this frontend prototype.'
-                  : 'Confirm your sanctuary, suite selection, stay dates, and guest preferences with transparent tax and local fee itemization.'}
+                {confirmedBooking
+                  ? bookingCopy.confirmedSubtitle ||
+                    'Your stay has been saved to your guest portal with full rate details.'
+                  : bookingCopy.subtitle ||
+                    'Choose your hotel, room type, stay dates, and guest details with live availability verification.'}
               </p>
             </div>
 
             <Badge variant="gold" size="md">
-              Frontend Prototype · No Real Payment Processed
+              {bookingCopy.badgeLabel || 'Live Availability · Direct Rates'}
             </Badge>
           </div>
         </div>
@@ -326,8 +409,7 @@ const BookingFlow = ({ searchParams }) => {
 
       <section className="ls-public-section ls-public-section--ivory ls-public-section--compact">
         <div className="ls-public-container">
-          {confirmedReservation ? (
-            /* ── Confirmed Folio View ──────────────────────────────────────── */
+          {confirmedBooking ? (
             <div className="row justify-content-center">
               <div className="col-lg-9">
                 <div className="ls-public-folio-confirmation">
@@ -335,23 +417,23 @@ const BookingFlow = ({ searchParams }) => {
                     <div>
                       <div className="d-inline-flex align-items-center gap-2 text-success fw-semibold mb-2" style={{ fontSize: 'var(--text-sm)' }}>
                         <FiCheckCircle size={18} aria-hidden="true" />
-                        <span>Reservation Summary Confirmed (Prototype)</span>
+                        <span>Reservation Saved ({confirmedBooking.status})</span>
                       </div>
                       <h2 className="font-display mb-1" style={{ fontSize: '2rem', color: 'var(--color-navy)' }}>
-                        {confirmedReservation.hotel.name}
+                        {confirmedBooking.hotel?.name || selectedHotel.name}
                       </h2>
                       <p className="text-slate mb-0" style={{ fontSize: 'var(--text-sm)' }}>
-                        {formatFullAddress(confirmedReservation.hotel)}
+                        {formatFullAddress(selectedHotel)}
                       </p>
                     </div>
 
                     <div className="text-md-end">
-                      <div className="ls-eyebrow">Reference Number</div>
+                      <div className="ls-eyebrow">Booking Number</div>
                       <div className="font-display fw-semibold text-navy" style={{ fontSize: '1.65rem', letterSpacing: '0.02em' }}>
-                        {confirmedReservation.reference}
+                        {confirmedBooking.bookingNumber}
                       </div>
                       <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>
-                        Prepared for {confirmedReservation.guest.firstName} {confirmedReservation.guest.lastName}
+                        Prepared for {confirmedBooking.guest?.fullName || `${guestForm.firstName} ${guestForm.lastName}`}
                       </div>
                     </div>
                   </div>
@@ -364,24 +446,21 @@ const BookingFlow = ({ searchParams }) => {
                       <div className="d-flex flex-column gap-2" style={{ fontSize: 'var(--text-sm)' }}>
                         <div>
                           <span className="text-slate">Suite:</span>{' '}
-                          <strong className="text-navy">{confirmedReservation.room.name}</strong> ({confirmedReservation.roomCount}{' '}
-                          {confirmedReservation.roomCount === 1 ? 'suite' : 'suites'})
+                          <strong className="text-navy">{confirmedBooking.roomType?.name || selectedRoom.name}</strong>
                         </div>
                         <div>
                           <span className="text-slate">Check-in:</span>{' '}
-                          <strong className="text-navy">{formatDate(confirmedReservation.checkIn)}</strong> from{' '}
-                          {confirmedReservation.hotel.checkInTime}
+                          <strong className="text-navy">{formatDate(confirmedBooking.checkInDate)}</strong>
                         </div>
                         <div>
                           <span className="text-slate">Check-out:</span>{' '}
-                          <strong className="text-navy">{formatDate(confirmedReservation.checkOut)}</strong> until{' '}
-                          {confirmedReservation.hotel.checkOutTime}
+                          <strong className="text-navy">{formatDate(confirmedBooking.checkOutDate)}</strong>
                         </div>
                         <div>
-                          <span className="text-slate">Duration & Guests:</span>{' '}
+                          <span className="text-slate">Duration &amp; Guests:</span>{' '}
                           <strong className="text-navy">
-                            {confirmedReservation.pricing.nights} nights · {confirmedReservation.adults} adults
-                            {confirmedReservation.childrenCount > 0 ? `, ${confirmedReservation.childrenCount} children` : ''}
+                            {confirmedBooking.totalNights} nights · {confirmedBooking.adults} adults
+                            {confirmedBooking.children > 0 ? `, ${confirmedBooking.children} children` : ''}
                           </strong>
                         </div>
                       </div>
@@ -389,134 +468,75 @@ const BookingFlow = ({ searchParams }) => {
 
                     <div className="col-md-6">
                       <h3 className="h6 text-uppercase ls-eyebrow mb-3" style={{ color: 'var(--color-navy)' }}>
-                        Guest Details
+                        Server-Calculated Folio
                       </h3>
-                      <div className="d-flex flex-column gap-2" style={{ fontSize: 'var(--text-sm)' }}>
-                        <div>
-                          <span className="text-slate">Primary Guest:</span>{' '}
-                          <strong className="text-navy">
-                            {confirmedReservation.guest.firstName} {confirmedReservation.guest.lastName}
-                          </strong>
+                      <div className="ls-public-price-rows">
+                        <div className="ls-public-price-row">
+                          <span>Room Charges ({confirmedBooking.totalNights} nights)</span>
+                          <span>{formatCurrency(confirmedBooking.subtotal, confirmedBooking.currency)}</span>
                         </div>
-                        <div>
-                          <span className="text-slate">Email:</span>{' '}
-                          <strong className="text-navy">{confirmedReservation.guest.email}</strong>
-                        </div>
-                        <div>
-                          <span className="text-slate">Telephone:</span>{' '}
-                          <strong className="text-navy">{confirmedReservation.guest.phone}</strong>
-                        </div>
-                        <div>
-                          <span className="text-slate">Estimated Arrival:</span>{' '}
-                          <strong className="text-navy">{confirmedReservation.guest.arrivalWindow}</strong>
-                        </div>
-                        {confirmedReservation.guest.specialRequests && (
-                          <div>
-                            <span className="text-slate">Preferences:</span>{' '}
-                            <span>{confirmedReservation.guest.specialRequests}</span>
+                        {Number(confirmedBooking.serviceChargeAmount || 0) > 0 && (
+                          <div className="ls-public-price-row">
+                            <span>
+                              Service Charge (
+                              {confirmedBooking.pricingSnapshot?.breakdown?.serviceCharge?.effectiveRate ?? 0}%)
+                            </span>
+                            <span>
+                              {formatCurrency(confirmedBooking.serviceChargeAmount, confirmedBooking.currency)}
+                            </span>
                           </div>
                         )}
+                        {Number(confirmedBooking.resortFeeAmount || 0) > 0 && (
+                          <div className="ls-public-price-row">
+                            <span>Resort Fee</span>
+                            <span>
+                              {formatCurrency(confirmedBooking.resortFeeAmount, confirmedBooking.currency)}
+                            </span>
+                          </div>
+                        )}
+                        {Number(confirmedBooking.cityTaxAmount || 0) > 0 && (
+                          <div className="ls-public-price-row">
+                            <span>City Tax</span>
+                            <span>
+                              {formatCurrency(confirmedBooking.cityTaxAmount, confirmedBooking.currency)}
+                            </span>
+                          </div>
+                        )}
+                        {Number(confirmedBooking.discountAmount || 0) > 0 && (
+                          <div className="ls-public-price-row ls-public-price-row--discount">
+                            <span>Discount</span>
+                            <span>
+                              −{formatCurrency(confirmedBooking.discountAmount, confirmedBooking.currency)}
+                            </span>
+                          </div>
+                        )}
+                        {(Number(confirmedBooking.taxRate || 0) > 0 ||
+                          Number(confirmedBooking.taxAmount || 0) > 0) && (
+                          <div className="ls-public-price-row">
+                            <span>Standard Tax ({confirmedBooking.taxRate}%)</span>
+                            <span>{formatCurrency(confirmedBooking.taxAmount, confirmedBooking.currency)}</span>
+                          </div>
+                        )}
+                        <div className="ls-public-price-row ls-public-price-row--total">
+                          <span>Total Due at Property</span>
+                          <span>{formatCurrency(confirmedBooking.totalAmount, confirmedBooking.currency)}</span>
+                        </div>
                       </div>
                     </div>
-                  </div>
-
-                  {/* Itemized Folio Breakdown */}
-                  <div className="bg-ivory p-4 border mb-4" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
-                    <h3 className="h6 text-uppercase ls-eyebrow mb-3" style={{ color: 'var(--color-navy)' }}>
-                      Folio & Charge Breakdown
-                    </h3>
-                    <div className="ls-public-price-rows">
-                      <div className="ls-public-price-row">
-                        <span>
-                          Room Charges ({formatCurrency(confirmedReservation.pricing.nightlyRate, confirmedReservation.pricing.currency)} ×{' '}
-                          {confirmedReservation.pricing.nights} nights × {confirmedReservation.roomCount}{' '}
-                          {confirmedReservation.roomCount === 1 ? 'suite' : 'suites'})
-                        </span>
-                        <span className="fw-medium text-navy">
-                          {formatCurrency(confirmedReservation.pricing.roomSubtotal, confirmedReservation.pricing.currency)}
-                        </span>
-                      </div>
-
-                      {confirmedReservation.pricing.discountAmount > 0 && confirmedReservation.pricing.appliedOffer && (
-                        <div className="ls-public-price-row ls-public-price-row--discount">
-                          <span>Seasonal Privilege ({confirmedReservation.pricing.appliedOffer.code})</span>
-                          <span>
-                            −{formatCurrency(confirmedReservation.pricing.discountAmount, confirmedReservation.pricing.currency)}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="ls-public-price-row">
-                        <span>Hospitality VAT & Occupancy Tax ({confirmedReservation.pricing.taxRate}%)</span>
-                        <span>
-                          {formatCurrency(confirmedReservation.pricing.taxAmount, confirmedReservation.pricing.currency)}
-                        </span>
-                      </div>
-
-                      {confirmedReservation.pricing.resortFeeTotal > 0 && (
-                        <div className="ls-public-price-row">
-                          <span>Resort & Sanctuary Fee</span>
-                          <span>
-                            {formatCurrency(confirmedReservation.pricing.resortFeeTotal, confirmedReservation.pricing.currency)}
-                          </span>
-                        </div>
-                      )}
-
-                      {confirmedReservation.pricing.cityTaxTotal > 0 && (
-                        <div className="ls-public-price-row">
-                          <span>Municipal Tourist Levy</span>
-                          <span>
-                            {formatCurrency(confirmedReservation.pricing.cityTaxTotal, confirmedReservation.pricing.currency)}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="ls-public-price-row ls-public-price-row--total">
-                        <span>Total Estimated Folio (Payable at Property)</span>
-                        <span className="font-display" style={{ fontSize: '1.45rem' }}>
-                          {formatCurrency(confirmedReservation.pricing.totalAmount, confirmedReservation.pricing.currency)}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div
-                    className="p-3 mb-4 border d-flex align-items-start gap-2"
-                    style={{
-                      backgroundColor: 'var(--color-info-bg)',
-                      borderColor: 'var(--color-info-border)',
-                      color: 'var(--color-info)',
-                      borderRadius: 'var(--radius-sm)',
-                      fontSize: 'var(--text-xs)',
-                    }}
-                  >
-                    <FiInfo size={16} className="flex-shrink-0 mt-1" aria-hidden="true" />
-                    <span>
-                      This confirmation view is part of the LuxuryStay public frontend prototype. No reservation record has been written to a database and no payment card has been charged.
-                    </span>
                   </div>
 
                   <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
-                    <div className="d-flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
-                        size="md"
-                        leftIcon={<FiPrinter />}
-                        onClick={() => window.print()}
-                      >
-                        Print Folio
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="md"
-                        onClick={() => setConfirmedReservation(null)}
-                      >
-                        Modify Reservation
-                      </Button>
-                    </div>
+                    <Button
+                      variant="outline"
+                      size="md"
+                      leftIcon={<FiPrinter />}
+                      onClick={() => window.print()}
+                    >
+                      Print Folio
+                    </Button>
 
-                    <Link to="/hotels" className="ls-btn ls-btn--primary ls-btn--md">
-                      <span>Explore More Sanctuaries</span>
+                    <Link to="/guest/bookings" className="ls-btn ls-btn--primary ls-btn--md">
+                      <span>View in Guest Portal</span>
                       <FiArrowRight size={15} aria-hidden="true" />
                     </Link>
                   </div>
@@ -524,7 +544,6 @@ const BookingFlow = ({ searchParams }) => {
               </div>
             </div>
           ) : (
-            /* ── Interactive Reservation Form & Sticky Summary ─────────────── */
             <form onSubmit={handleSubmit} noValidate>
               <div className="row g-5 align-items-start">
                 <div className="col-lg-7">
@@ -532,7 +551,7 @@ const BookingFlow = ({ searchParams }) => {
                   <div className="bg-white border p-4 p-md-5 mb-4" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
                     <span className="ls-eyebrow">Step 01</span>
                     <h2 className="font-display mt-1 mb-4" style={{ fontSize: '1.65rem', color: 'var(--color-navy)' }}>
-                      Sanctuary, Suite & Dates
+                      Sanctuary, Suite &amp; Dates
                     </h2>
 
                     <div className="row g-3 mb-3">
@@ -540,7 +559,7 @@ const BookingFlow = ({ searchParams }) => {
                         <Select
                           label="Selected Hotel Property"
                           options={hotelOptions}
-                          value={selectedHotelSlug}
+                          value={selectedHotel.slug}
                           onChange={handleHotelChange}
                           placeholder=""
                           required
@@ -551,8 +570,11 @@ const BookingFlow = ({ searchParams }) => {
                         <Select
                           label="Suite or Room Category"
                           options={roomOptions}
-                          value={selectedRoomSlug}
-                          onChange={handleRoomChange}
+                          value={selectedRoom.slug}
+                          onChange={(e) => {
+                            setSelectedRoomSlug(e.target.value);
+                            setErrors((prev) => ({ ...prev, stay: '' }));
+                          }}
                           placeholder=""
                           required
                         />
@@ -575,7 +597,7 @@ const BookingFlow = ({ searchParams }) => {
                     />
 
                     <div className="row g-3 mb-3">
-                      <div className="col-sm-4">
+                      <div className="col-sm-6">
                         <Select
                           label="Adults"
                           options={ADULTS_OPTIONS}
@@ -589,7 +611,7 @@ const BookingFlow = ({ searchParams }) => {
                         />
                       </div>
 
-                      <div className="col-sm-4">
+                      <div className="col-sm-6">
                         <Select
                           label="Children"
                           options={CHILDREN_OPTIONS}
@@ -601,194 +623,186 @@ const BookingFlow = ({ searchParams }) => {
                           placeholder=""
                         />
                       </div>
-
-                      <div className="col-sm-4">
-                        <Select
-                          label="Suites"
-                          options={roomCountOptions}
-                          value={String(roomCount)}
-                          onChange={(e) => {
-                            setRoomCount(Number(e.target.value));
-                            setErrors((prev) => ({ ...prev, stay: '' }));
-                          }}
-                          placeholder=""
-                          required
-                        />
-                      </div>
                     </div>
 
-                    {/* Availability & Capacity Status */}
                     {datesValid && (
                       <div
-                        className="p-3 border d-flex align-items-start gap-2 mb-4"
+                        className="p-3 border d-flex align-items-start gap-2"
                         role="status"
                         style={{
                           borderRadius: 'var(--radius-sm)',
-                          backgroundColor: availability.isAvailable
-                            ? 'var(--color-success-bg)'
-                            : 'var(--color-danger-bg)',
-                          borderColor: availability.isAvailable
-                            ? 'var(--color-success-border)'
-                            : 'var(--color-danger-border)',
-                          color: availability.isAvailable ? 'var(--color-success)' : 'var(--color-danger)',
+                          backgroundColor: availState.loading
+                            ? 'var(--bg-surface-subtle)'
+                            : isAvailable
+                              ? 'var(--color-success-bg)'
+                              : 'var(--color-danger-bg)',
+                          borderColor: availState.loading
+                            ? 'var(--border-subtle)'
+                            : isAvailable
+                              ? 'var(--color-success-border)'
+                              : 'var(--color-danger-border)',
+                          color: availState.loading
+                            ? 'var(--text-secondary)'
+                            : isAvailable
+                              ? 'var(--color-success)'
+                              : 'var(--color-danger)',
                           fontSize: 'var(--text-xs)',
                         }}
                       >
-                        {availability.isAvailable ? (
+                        {availState.loading ? (
+                          <span>Checking live availability…</span>
+                        ) : isAvailable ? (
                           <>
                             <FiCheck size={15} className="flex-shrink-0 mt-1" aria-hidden="true" />
                             <span>
-                              {availability.remainingRooms} {availability.remainingRooms === 1 ? 'suite' : 'suites'} available · Max party capacity {availability.maxAllowedGuests} guests.
+                              {availState.remainingRooms}{' '}
+                              {availState.remainingRooms === 1 ? 'suite' : 'suites'} available · Max capacity{' '}
+                              {selectedRoom.maxOccupancy} guests.
                             </span>
                           </>
                         ) : (
                           <>
                             <FiAlertCircle size={15} className="flex-shrink-0 mt-1" aria-hidden="true" />
-                            <span>{errors.stay || availability.reason}</span>
+                            <span>
+                              {errors.stay ||
+                                availState.error ||
+                                (!capacityOk
+                                  ? `Maximum occupancy is ${selectedRoom.maxOccupancy} guests.`
+                                  : 'No rooms available for the selected dates.')}
+                            </span>
                           </>
                         )}
                       </div>
                     )}
-
-                    {/* Seasonal Privilege Code */}
-                    <div className="pt-3 border-top" style={{ borderColor: 'var(--border-subtle)' }}>
-                      <div className="row g-2 align-items-end">
-                        <div className="col-sm-8">
-                          <Input
-                            label="Seasonal Privilege Code (Optional)"
-                            placeholder="e.g. HORIZON4, SANCTUARY15, SUITE20"
-                            value={offerCodeInput}
-                            onChange={(e) => setOfferCodeInput(e.target.value.toUpperCase())}
-                            leftIcon={<FiTag />}
-                            hint={
-                              pricing.offerIneligibleReason ||
-                              (pricing.appliedOffer
-                                ? `${pricing.appliedOffer.title} applied (${pricing.appliedOffer.badgeLabel})`
-                                : 'Available codes: HORIZON4, SANCTUARY15, SUITE20')
-                            }
-                          />
-                        </div>
-                        <div className="col-sm-4 d-flex gap-2">
-                          <Button variant="outline" size="md" fullWidth onClick={handleApplyOffer}>
-                            Apply
-                          </Button>
-                          {activeOffer && (
-                            <Button
-                              variant="ghost"
-                              size="md"
-                              onClick={() => {
-                                setActiveOffer(null);
-                                setOfferCodeInput('');
-                              }}
-                            >
-                              Clear
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-
-                      {!activeOffer && (
-                        <div className="d-flex flex-wrap gap-2 mt-2">
-                          {OFFERS_DATA.map((offer) => (
-                            <button
-                              key={offer._id}
-                              type="button"
-                              className="ls-public-chip"
-                              onClick={() => {
-                                setOfferCodeInput(offer.code);
-                                setActiveOffer(offer);
-                                toast.success(`Privilege ${offer.code} selected`);
-                              }}
-                            >
-                              <span>Use {offer.code}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
                   </div>
 
-                  {/* Step 2: Guest Information */}
+                  {/* Step 2: Guest Account & Preferences */}
                   <div className="bg-white border p-4 p-md-5" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
                     <span className="ls-eyebrow">Step 02</span>
-                    <h2 className="font-display mt-1 mb-4" style={{ fontSize: '1.65rem', color: 'var(--color-navy)' }}>
-                      Primary Guest Details
+                    <h2 className="font-display mt-1 mb-3" style={{ fontSize: '1.65rem', color: 'var(--color-navy)' }}>
+                      {isGuestSignedIn ? 'Guest Account & Preferences' : 'Guest Account Details'}
                     </h2>
 
-                    <div className="row g-3">
-                      <div className="col-sm-6">
-                        <Input
-                          label="First Name"
-                          placeholder="Eleanor"
-                          value={guest.firstName}
-                          onChange={(e) => handleGuestChange('firstName', e.target.value)}
-                          error={errors.firstName}
-                          required
-                        />
+                    {isStaffSignedIn && (
+                      <div
+                        className="p-3 mb-4 border d-flex align-items-start gap-2"
+                        style={{
+                          borderRadius: 'var(--radius-sm)',
+                          backgroundColor: 'var(--color-info-bg)',
+                          borderColor: 'var(--color-info-border)',
+                          color: 'var(--color-info)',
+                          fontSize: 'var(--text-xs)',
+                        }}
+                      >
+                        <FiInfo size={16} className="flex-shrink-0 mt-1" aria-hidden="true" />
+                        <span>
+                          You are currently signed in as staff ({user.roleLabel}). Create guest bookings from{' '}
+                          <Link to="/staff/reservations" className="fw-semibold">
+                            Staff Reservations
+                          </Link>
+                          .
+                        </span>
                       </div>
+                    )}
 
-                      <div className="col-sm-6">
-                        <Input
-                          label="Last Name"
-                          placeholder="Vance"
-                          value={guest.lastName}
-                          onChange={(e) => handleGuestChange('lastName', e.target.value)}
-                          error={errors.lastName}
-                          required
-                        />
+                    {!isGuestSignedIn && !isStaffSignedIn && (
+                      <div className="d-flex gap-2 mb-4">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={authMode === 'register' ? 'primary' : 'outline'}
+                          onClick={() => {
+                            setAuthMode('register');
+                            setErrors({});
+                          }}
+                        >
+                          New Guest Registration
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={authMode === 'login' ? 'primary' : 'outline'}
+                          onClick={() => {
+                            setAuthMode('login');
+                            setErrors({});
+                          }}
+                        >
+                          Existing Guest Sign In
+                        </Button>
                       </div>
+                    )}
+
+                    <div className="row g-3">
+                      {(isGuestSignedIn || authMode === 'register') && (
+                        <>
+                          <div className="col-sm-6">
+                            <Input
+                              label="First Name"
+                              value={guestForm.firstName}
+                              disabled={isGuestSignedIn}
+                              onChange={(e) => handleGuestChange('firstName', e.target.value)}
+                              error={errors.firstName}
+                              required
+                            />
+                          </div>
+                          <div className="col-sm-6">
+                            <Input
+                              label="Last Name"
+                              value={guestForm.lastName}
+                              disabled={isGuestSignedIn}
+                              onChange={(e) => handleGuestChange('lastName', e.target.value)}
+                              error={errors.lastName}
+                              required
+                            />
+                          </div>
+                        </>
+                      )}
 
                       <div className="col-sm-6">
                         <Input
                           label="Email Address"
                           type="email"
-                          placeholder="eleanor.vance@example.com"
-                          value={guest.email}
+                          value={guestForm.email}
+                          disabled={isGuestSignedIn}
                           onChange={(e) => handleGuestChange('email', e.target.value)}
                           error={errors.email}
                           required
                         />
                       </div>
 
-                      <div className="col-sm-6">
-                        <Input
-                          label="Telephone Number"
-                          type="tel"
-                          placeholder="+41 22 555 0144"
-                          value={guest.phone}
-                          onChange={(e) => handleGuestChange('phone', e.target.value)}
-                          error={errors.phone}
-                          required
-                        />
-                      </div>
+                      {(isGuestSignedIn || authMode === 'register') && (
+                        <div className="col-sm-6">
+                          <Input
+                            label="Telephone Number (Optional)"
+                            type="tel"
+                            value={guestForm.phone}
+                            disabled={isGuestSignedIn}
+                            onChange={(e) => handleGuestChange('phone', e.target.value)}
+                          />
+                        </div>
+                      )}
 
-                      <div className="col-sm-6">
-                        <Select
-                          label="Country of Residence"
-                          options={COUNTRY_OPTIONS}
-                          value={guest.country}
-                          onChange={(e) => handleGuestChange('country', e.target.value)}
-                          placeholder=""
-                        />
-                      </div>
-
-                      <div className="col-sm-6">
-                        <Select
-                          label="Estimated Arrival Window"
-                          options={ARRIVAL_WINDOWS}
-                          value={guest.arrivalWindow}
-                          onChange={(e) => handleGuestChange('arrivalWindow', e.target.value)}
-                          placeholder=""
-                        />
-                      </div>
+                      {!isGuestSignedIn && !isStaffSignedIn && (
+                        <div className="col-12">
+                          <Input
+                            label={authMode === 'register' ? 'Create Account Password' : 'Account Password'}
+                            type="password"
+                            placeholder="8+ characters with letters and numbers"
+                            value={guestForm.password}
+                            onChange={(e) => handleGuestChange('password', e.target.value)}
+                            error={errors.password}
+                            required
+                          />
+                        </div>
+                      )}
 
                       <div className="col-12">
                         <Textarea
                           label="Bespoke Preferences & Special Requests"
-                          placeholder="Dietary preferences, hypoallergenic bedding, airport chauffeur arrival flight number…"
-                          value={guest.specialRequests}
+                          placeholder="Dietary preferences, hypoallergenic bedding, arrival flight details…"
+                          value={guestForm.specialRequests}
                           onChange={(e) => handleGuestChange('specialRequests', e.target.value)}
-                          maxLength={300}
+                          maxLength={500}
                           showCount
                           rows={3}
                         />
@@ -798,12 +812,13 @@ const BookingFlow = ({ searchParams }) => {
                         <label className="d-flex align-items-start gap-2 cursor-pointer" style={{ fontSize: 'var(--text-sm)' }}>
                           <input
                             type="checkbox"
-                            checked={guest.acceptedTerms}
+                            checked={guestForm.acceptedTerms}
                             onChange={(e) => handleGuestChange('acceptedTerms', e.target.checked)}
                             style={{ width: '17px', height: '17px', marginTop: '2px', accentColor: 'var(--color-navy)' }}
                           />
                           <span>
-                            I acknowledge the property’s cancellation terms and understand this is a frontend reservation prototype where no live payment is charged.
+                            {bookingCopy.termsText ||
+                              'I confirm the stay dates and hotel cancellation policy for this reservation.'}
                           </span>
                         </label>
                         {errors.acceptedTerms && (
@@ -821,9 +836,10 @@ const BookingFlow = ({ searchParams }) => {
                           size="lg"
                           fullWidth
                           loading={submitting}
+                          disabled={isStaffSignedIn || !isAvailable || availState.loading}
                           rightIcon={<FiArrowRight />}
                         >
-                          Confirm Reservation Preview
+                          {bookingCopy.submitButtonLabel || 'Confirm Reservation'}
                         </Button>
                       </div>
                     </div>
@@ -839,8 +855,8 @@ const BookingFlow = ({ searchParams }) => {
                     checkOut={checkOut}
                     adults={adults}
                     childrenCount={childrenCount}
-                    roomCount={roomCount}
-                    pricing={pricing}
+                    pricing={availState.pricing}
+                    loading={availState.loading}
                   />
                 </div>
               </div>

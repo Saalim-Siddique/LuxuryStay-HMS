@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FiCamera, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { Button, Modal } from '../index';
+import { FALLBACK_HOTEL_IMAGE, applyImageFallback } from '../../utils/publicHelpers';
 
 /**
  * HotelGallery – Editorial multi-frame gallery with interactive thumbnail strip and keyboard lightbox Modal.
@@ -50,7 +51,11 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
             className="ls-public-gallery-main border-0 p-0 text-start cursor-pointer"
             aria-label={`Open full gallery for ${title}`}
           >
-            <img src={activeImage.url} alt={activeImage.caption} />
+            <img
+              src={activeImage.url}
+              alt={activeImage.caption}
+              onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
+            />
             <span className="ls-public-gallery-more-btn">
               <span className="ls-btn ls-btn--primary ls-btn--sm">
                 <FiCamera size={13} aria-hidden="true" />
@@ -73,7 +78,11 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
                   }}
                   aria-label={`View ${img.caption}`}
                 >
-                  <img src={img.url} alt={img.caption} />
+                  <img
+                    src={img.url}
+                    alt={img.caption}
+                    onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
+                  />
                 </button>
               );
             })}
@@ -86,7 +95,11 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
           className="ls-public-gallery-main w-100 border-0 p-0 cursor-pointer"
           aria-label={`Open full gallery for ${title}`}
         >
-          <img src={activeImage.url} alt={activeImage.caption} />
+          <img
+            src={activeImage.url}
+            alt={activeImage.caption}
+            onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
+          />
         </button>
       )}
 
@@ -104,7 +117,11 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
                 .join(' ')}
               onClick={() => setActiveIndex(idx)}
             >
-              <img src={img.url} alt="" />
+              <img
+                src={img.url}
+                alt=""
+                onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
+              />
             </button>
           ))}
         </div>
@@ -143,6 +160,7 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
           <img
             src={activeImage.url}
             alt={activeImage.caption}
+            onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
         </div>

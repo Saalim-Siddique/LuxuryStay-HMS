@@ -2,36 +2,56 @@
 
 const rateLimit = require('express-rate-limit');
 
+const {
+  RATE_LIMIT_WINDOW_MINUTES,
+  API_RATE_LIMIT_MAX,
+  AUTH_RATE_LIMIT_MAX,
+  REFRESH_RATE_LIMIT_MAX,
+  IS_TEST,
+} = require('../config/env');
+
+const windowMs = RATE_LIMIT_WINDOW_MINUTES * 60 * 1000;
+
+const limitHandler = (message) => (req, res) => {
+  res.status(429).json({ success: false, message });
+};
+
+const buildLimiter = ({ limit, message, skipSuccessfulRequests = false }) =>
+  rateLimit({
+    windowMs,
+    limit,
+    standardHeaders: true,
+    legacyHeaders: false,
+    skipSuccessfulRequests,
+    handler: limitHandler(message),
+    // Rate limiting is disabled during automated test runs.
+    skip: () => IS_TEST,
+  });
+
 /**
- * Rate limiter for authentication routes.
- * 10 requests per 15-minute window per IP.
+ * Authentication limiter – login and registration attempts.
+ * Successful requests are counted too, so credential stuffing is throttled.
  */
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,  // 15 minutes
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Too many requests from this IP. Please try again after 15 minutes.',
-  },
-  skipSuccessfulRequests: false,
+const authLimiter = buildLimiter({
+  limit: AUTH_RATE_LIMIT_MAX,
+  message: `Too many authentication attempts. Please try again in ${RATE_LIMIT_WINDOW_MINUTES} minutes.`,
 });
 
 /**
- * General API rate limiter.
- * 200 requests per 15-minute window per IP.
+ * Refresh limiter – separated from login so an active session can rotate its
+ * token without consuming the login budget.
  */
-const apiLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 200,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    message: 'Too many requests. Please slow down.',
-  },
+const refreshLimiter = buildLimiter({
+  limit: REFRESH_RATE_LIMIT_MAX,
+  message: 'Too many session refresh attempts. Please try again later.',
 });
 
-module.exports = { authLimiter, apiLimiter };
+/**
+ * General API limiter.
+ */
+const apiLimiter = buildLimiter({
+  limit: API_RATE_LIMIT_MAX,
+  message: 'Too many requests. Please slow down.',
+});
 
+module.exports = { authLimiter, refreshLimiter, apiLimiter };

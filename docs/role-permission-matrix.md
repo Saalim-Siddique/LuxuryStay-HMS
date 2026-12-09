@@ -236,21 +236,21 @@
 
 | HTTP Method | Pattern | Allowed Roles |
 |-------------|---------|--------------|
-| POST | `/api/auth/login` | Public |
-| POST | `/api/auth/register-guest` | Public |
-| POST | `/api/auth/refresh` | Authenticated |
-| GET | `/api/hotels/public/:slug` | Public |
-| GET | `/api/rooms/available` | Public |
-| POST | `/api/hotels` | superAdmin |
-| DELETE | `/api/hotels/:id` | superAdmin |
-| POST | `/api/users` | superAdmin, hotelAdmin |
-| GET | `/api/users` | superAdmin, hotelAdmin, manager |
-| POST | `/api/bookings` | superAdmin, hotelAdmin, manager, receptionist, guest |
-| PUT | `/api/bookings/:id/confirm` | superAdmin, hotelAdmin, manager, receptionist |
-| POST | `/api/check-ins` | superAdmin, hotelAdmin, manager, receptionist |
-| POST | `/api/payments` | superAdmin, hotelAdmin, manager, receptionist |
-| GET | `/api/audit-logs` | superAdmin |
-| GET | `/api/audit-logs/hotel/:hotelId` | superAdmin, hotelAdmin |
+| POST | `/api/v1/v1/auth/login` | Public |
+| POST | `/api/v1/v1/auth/register-guest` | Public |
+| POST | `/api/v1/v1/auth/refresh` | Authenticated |
+| GET | `/api/v1/hotels/public/:slug` | Public |
+| GET | `/api/v1/rooms/available` | Public |
+| POST | `/api/v1/hotels` | superAdmin |
+| DELETE | `/api/v1/hotels/:id` | superAdmin |
+| POST | `/api/v1/users` | superAdmin, hotelAdmin |
+| GET | `/api/v1/users` | superAdmin, hotelAdmin, manager |
+| POST | `/api/v1/bookings` | superAdmin, hotelAdmin, manager, receptionist, guest |
+| PUT | `/api/v1/bookings/:id/confirm` | superAdmin, hotelAdmin, manager, receptionist |
+| POST | `/api/v1/check-ins` | superAdmin, hotelAdmin, manager, receptionist |
+| POST | `/api/v1/payments` | superAdmin, hotelAdmin, manager, receptionist |
+| GET | `/api/v1/audit-logs` | superAdmin |
+| GET | `/api/v1/audit-logs/hotel/:hotelId` | superAdmin, hotelAdmin |
 
 ---
 

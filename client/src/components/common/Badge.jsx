@@ -20,6 +20,9 @@ const STATUS_PRESETS = {
 
   // Payments & operational tickets
   paid:          { variant: 'success', label: 'Paid' },
+  issued:        { variant: 'info',    label: 'Issued' },
+  draft:         { variant: 'neutral', label: 'Draft' },
+  void:           { variant: 'danger',  label: 'Void' },
   completed:     { variant: 'success', label: 'Completed' },
   failed:        { variant: 'danger',  label: 'Failed' },
   refunded:      { variant: 'neutral', label: 'Refunded' },

@@ -66,15 +66,15 @@
 
 ### Production Integration
 
-- **PROD-01**: Replace demo authentication with production authentication and server-enforced authorization.
-- **PROD-02**: Replace frontend mock data with the existing backend API and persistent database workflows.
-- **PROD-03**: Integrate production payment processing, invoicing, notification delivery, and audit persistence.
+- **PROD-01**: Replace demo authentication with production authentication and server-enforced authorization. _(Implemented across `client/src/services/api.js`, `AuthContext.jsx`, `LoginPage.jsx`, `GuestRegistrationPage.jsx`, and `PrivateRoute.jsx` using in-memory JWT access tokens and httpOnly refresh cookies.)_
+- **PROD-02**: Replace frontend mock data with the existing backend API and persistent database workflows. _(Implemented across all 6 portals and public pages in Phase 6 via 21 domain API service modules under `client/src/services/`, server-authoritative pricing/totals, RBAC, and hotel/guest isolation.)_
+- **PROD-03**: Integrate production payment processing, invoicing, notification delivery, and audit persistence. _(Frontend wired to backend `/invoices`, `/payments`, `/notifications`, `/audit-logs`; live third-party payment gateway & email delivery remain out of scope.)_
 
 ## Out of Scope
 
 | Feature | Reason |
 |---------|--------|
-| Backend routes, models, or database changes | Explicitly excluded by the task; the backend remains untouched. |
+| Backend routes, models, or database changes | Excluded from the frontend milestone; now handled by the backend track (Backend Phase 1 onward). |
 | Real API integration | The interfaces must run on mock data and simulated interactions. |
 | Production-grade authentication or real credentials | Demo auth is explicitly frontend-only and must not be presented as secure. |
 | Real payment processing | Payments are simulated; no provider integration is requested. |

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   FiAlertCircle,
@@ -10,7 +10,15 @@ import {
   FiMaximize2,
   FiUsers,
 } from 'react-icons/fi';
-import { Badge, Breadcrumb, Button, EmptyState, Select } from '../../components';
+import {
+  Badge,
+  Breadcrumb,
+  Button,
+  EmptyState,
+  ErrorState,
+  LoadingSpinner,
+  Select,
+} from '../../components';
 import {
   AmenityList,
   DateRangeSelector,
@@ -19,14 +27,12 @@ import {
   PublicLayout,
   RoomCard,
   SectionHeading,
+  SeoHead,
 } from '../../components/public';
-import {
-  calculateStayPricing,
-  checkRoomAvailability,
-  getDefaultStayDates,
-  getRoomBySlugs,
-} from '../../data/public';
+import useCms from '../../hooks/useCms';
+import { bookingService, hotelService, roomTypeService } from '../../services';
 import { calcNights, formatCurrency } from '../../utils/formatters';
+import { getDefaultStayDates, normalizePublicHotel } from '../../utils/publicHelpers';
 
 const GUEST_OPTIONS = [
   { value: '1', label: '1 Guest' },
@@ -38,7 +44,7 @@ const GUEST_OPTIONS = [
 ];
 
 /**
- * RoomDetailPage – Suite specification, gallery, live date availability check, and reservation launch (`/hotels/:hotelSlug/rooms/:roomSlug`).
+ * RoomDetailPage – Suite specification, gallery, live availability check, and reservation launch.
  */
 const RoomDetailPage = () => {
   const { hotelSlug, roomSlug } = useParams();
@@ -55,30 +61,157 @@ const RoomDetailPage = () => {
 
 const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
   const navigate = useNavigate();
-
-  const data = useMemo(() => getRoomBySlugs(hotelSlug, roomSlug), [hotelSlug, roomSlug]);
+  const { siteConfig } = useCms();
   const [defaults] = useState(() => getDefaultStayDates(14, 3));
 
   const [checkIn, setCheckIn] = useState(searchParams.get('checkIn') || defaults.checkIn);
   const [checkOut, setCheckOut] = useState(searchParams.get('checkOut') || defaults.checkOut);
   const [guests, setGuests] = useState(Number(searchParams.get('guests')) || 2);
-  const [roomCount, setRoomCount] = useState(Number(searchParams.get('roomCount')) || 1);
+
+  const [hotelData, setHotelData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [notFound, setNotFound] = useState(false);
+  const [reloadTick, setReloadTick] = useState(0);
+
+  const [availRaw, setAvailRaw] = useState({
+    key: '',
+    remainingRooms: 0,
+    estimatedPricing: null,
+    error: '',
+  });
 
   useEffect(() => {
-    document.title = data
-      ? `${data.room.name} | ${data.hotel.name} — LuxuryStay`
-      : 'Suite Not Found — LuxuryStay';
-  }, [data]);
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setError('');
+      setNotFound(false);
+      try {
+        const rawHotel = await hotelService.getBySlug(hotelSlug);
+        if (!active) return;
+        if (!rawHotel) {
+          setNotFound(true);
+          return;
+        }
+        const hotelId = rawHotel.id || rawHotel._id;
+        const rtRes = await roomTypeService.getPublic({ hotelId, limit: 100 });
+        if (!active) return;
+        const hotel = normalizePublicHotel(rawHotel, rtRes.items || []);
+        const room = hotel.rooms.find(
+          (r) => r.slug === roomSlug || String(r.id) === roomSlug || String(r._id) === roomSlug
+        );
+        if (!room) {
+          setNotFound(true);
+          return;
+        }
+        const siblingRooms = hotel.rooms.filter((r) => r.id !== room.id);
+        setHotelData({ hotel, room, siblingRooms });
+      } catch (err) {
+        if (!active) return;
+        if (err?.status === 404) setNotFound(true);
+        else setError(err?.message || 'Unable to load suite details.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    load();
+    return () => {
+      active = false;
+    };
+  }, [hotelSlug, roomSlug, reloadTick]);
 
-  const roomCountOptions = useMemo(() => {
-    const maxCap = Math.min(4, data?.room?.totalInventory || 4);
-    return Array.from({ length: maxCap }, (_, idx) => {
-      const count = idx + 1;
-      return { value: String(count), label: `${count} ${count === 1 ? 'Suite' : 'Suites'}` };
-    });
-  }, [data]);
+  const nights = calcNights(checkIn, checkOut);
+  const dateValid = Boolean(checkIn && checkOut && nights > 0);
+  const capacitySupported = hotelData ? guests <= Number(hotelData.room.maxOccupancy || 1) : true;
 
-  if (!data) {
+  const availRequestKey =
+    hotelData && dateValid
+      ? `${hotelData.hotel.id}:${hotelData.room.id}:${checkIn}:${checkOut}:${guests}`
+      : '';
+
+  const availState = !availRequestKey
+    ? { loading: false, remainingRooms: 0, estimatedPricing: null, error: '' }
+    : availRaw.key === availRequestKey
+      ? { loading: false, ...availRaw }
+      : { loading: true, remainingRooms: 0, estimatedPricing: null, error: '' };
+
+  useEffect(() => {
+    if (!availRequestKey) {
+      return;
+    }
+
+    let active = true;
+
+    bookingService
+      .checkAvailability({
+        hotelId: hotelData.hotel.id,
+        roomTypeId: hotelData.room.id,
+        checkInDate: checkIn,
+        checkOutDate: checkOut,
+        adults: guests,
+        limit: 50,
+      })
+      .then((res) => {
+        if (!active) return;
+        const rooms = res.items || [];
+        const remainingRooms = res.meta?.totalCount ?? rooms.length;
+        const estimatedPricing = rooms[0]?.estimatedPricing || null;
+        setAvailRaw({
+          key: availRequestKey,
+          remainingRooms,
+          estimatedPricing,
+          error: '',
+        });
+      })
+      .catch((err) => {
+        if (!active) return;
+        setAvailRaw({
+          key: availRequestKey,
+          remainingRooms: 0,
+          estimatedPricing: null,
+          error: err?.message || 'Unable to verify availability.',
+        });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [availRequestKey, hotelData, checkIn, checkOut, guests]);
+
+  const brandName = siteConfig?.brand?.name || 'LuxuryStay';
+  const roomSeoTitle = hotelData
+    ? hotelData.room?.seo?.title || `${hotelData.room.name} | ${hotelData.hotel.name} — ${brandName}`
+    : brandName;
+  const roomSeoDesc = hotelData
+    ? hotelData.room?.seo?.description || hotelData.room.tagline || hotelData.room.description
+    : '';
+
+  if (loading) {
+    return (
+      <PublicLayout>
+        <section className="ls-public-section">
+          <div className="ls-public-container">
+            <LoadingSpinner size="md" showLabel label="Loading suite profile…" />
+          </div>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  if (error) {
+    return (
+      <PublicLayout>
+        <section className="ls-public-section">
+          <div className="ls-public-container">
+            <ErrorState message={error} onRetry={() => setReloadTick((t) => t + 1)} />
+          </div>
+        </section>
+      </PublicLayout>
+    );
+  }
+
+  if (notFound || !hotelData) {
     return (
       <PublicLayout>
         <section className="ls-public-section">
@@ -106,27 +239,9 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
     );
   }
 
-  const { hotel, room, siblingRooms } = data;
-  const nights = calcNights(checkIn, checkOut);
-  const dateValid = Boolean(checkIn && checkOut && nights > 0);
-
-  const availability = checkRoomAvailability(room, {
-    checkIn,
-    checkOut,
-    guests,
-    roomCount,
-  });
-
-  const pricing = calculateStayPricing({
-    hotel,
-    room,
-    checkIn,
-    checkOut,
-    roomCount,
-    guests,
-  });
-
-  const canProceed = dateValid && availability.isAvailable;
+  const { hotel, room, siblingRooms } = hotelData;
+  const isAvailable = dateValid && capacitySupported && availState.remainingRooms > 0 && !availState.error;
+  const canProceed = isAvailable && !availState.loading;
 
   const handleProceedToBooking = () => {
     if (!canProceed) return;
@@ -136,15 +251,20 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
       checkIn,
       checkOut,
       guests: String(guests),
-      roomCount: String(roomCount),
     });
     navigate(`/booking?${params.toString()}`);
   };
 
-  const sqFeet = Math.round(room.size * 10.764);
+  const sqFeet = room.size ? Math.round(room.size * 10.764) : null;
+  const pricing = availState.estimatedPricing;
 
   return (
     <PublicLayout>
+      <SeoHead
+        title={roomSeoTitle}
+        description={roomSeoDesc}
+        ogImage={hotelData?.room?.seo?.ogImage || hotelData?.room?.coverImage}
+      />
       {/* Editorial Header */}
       <section className="ls-public-page-banner">
         <div className="ls-public-container">
@@ -165,7 +285,7 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
                   {room.category}
                 </Badge>
                 <span className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>
-                  {hotel.name} · {hotel.address.city}, {hotel.address.country}
+                  {hotel.name} · {hotel.address?.city}, {hotel.address?.country}
                 </span>
               </div>
 
@@ -190,12 +310,11 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
         </div>
       </section>
 
-      {/* Suite Specifications + Interactive Availability Checker */}
+      {/* Suite Specifications + Live Availability Checker */}
       <section className="ls-public-section ls-public-section--ivory ls-public-section--compact">
         <div className="ls-public-container">
           <div className="row g-5 align-items-start">
             <div className="col-lg-7">
-              {/* Architectural Specification Strip */}
               <div className="row g-3 mb-4">
                 <div className="col-6 col-sm-3">
                   <div className="bg-white border p-3 h-100" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
@@ -207,30 +326,46 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
                   </div>
                 </div>
 
-                <div className="col-6 col-sm-3">
-                  <div className="bg-white border p-3 h-100" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
-                    <FiMaximize2 size={16} className="text-gold-aa mb-2" aria-hidden="true" />
-                    <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>Interior Area</div>
-                    <div className="fw-semibold text-navy" style={{ fontSize: 'var(--text-sm)' }}>
-                      {room.size} m² ({sqFeet} ft²)
+                {room.size != null && (
+                  <div className="col-6 col-sm-3">
+                    <div className="bg-white border p-3 h-100" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
+                      <FiMaximize2 size={16} className="text-gold-aa mb-2" aria-hidden="true" />
+                      <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>Interior Area</div>
+                      <div className="fw-semibold text-navy" style={{ fontSize: 'var(--text-sm)' }}>
+                        {room.size} m² {sqFeet ? `(${sqFeet} ft²)` : ''}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
 
-                <div className="col-6 col-sm-3">
-                  <div className="bg-white border p-3 h-100" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
-                    <FiLayers size={16} className="text-gold-aa mb-2" aria-hidden="true" />
-                    <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>Bed Configuration</div>
-                    <div className="fw-semibold text-navy" style={{ fontSize: 'var(--text-sm)' }}>
-                      {room.bedConfiguration}
+                {room.bedConfiguration && (
+                  <div className="col-6 col-sm-3">
+                    <div className="bg-white border p-3 h-100" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
+                      <FiLayers size={16} className="text-gold-aa mb-2" aria-hidden="true" />
+                      <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>Bed Configuration</div>
+                      <div className="fw-semibold text-navy" style={{ fontSize: 'var(--text-sm)' }}>
+                        {room.bedConfiguration}
+                      </div>
                     </div>
                   </div>
-                </div>
+                )}
+
+                {room.floorRange && (
+                  <div className="col-6 col-sm-3">
+                    <div className="bg-white border p-3 h-100" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
+                      <FiHome size={16} className="text-gold-aa mb-2" aria-hidden="true" />
+                      <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>Location</div>
+                      <div className="fw-semibold text-navy" style={{ fontSize: 'var(--text-sm)' }}>
+                        {room.floorRange}
+                      </div>
+                    </div>
+                  </div>
+                )}
 
                 <div className="col-6 col-sm-3">
                   <div className="bg-white border p-3 h-100" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
                     <FiCompass size={16} className="text-gold-aa mb-2" aria-hidden="true" />
-                    <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>Aspect & Floor</div>
+                    <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>View</div>
                     <div className="fw-semibold text-navy" style={{ fontSize: 'var(--text-sm)' }}>
                       {room.view}
                     </div>
@@ -238,45 +373,41 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
                 </div>
               </div>
 
-              {/* Description */}
               <div className="bg-white border p-4 p-md-5 mb-4" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
                 <SectionHeading
-                  eyebrow={room.floorRange || 'Suite Profile'}
+                  eyebrow="Suite Profile"
                   title="Spatial Composition & Craft"
                   className="mb-3"
                 />
                 <p className="text-body mb-3" style={{ fontSize: 'var(--text-md)', lineHeight: 'var(--leading-relaxed)' }}>
-                  {room.description}
+                  {room.description || 'Thoughtfully appointed accommodation crafted for quiet comfort.'}
                 </p>
                 <p className="text-slate mb-0" style={{ fontSize: 'var(--text-sm)' }}>
-                  Recommended occupancy: up to {room.maxAdults} adults
-                  {room.maxChildren > 0 ? ` and ${room.maxChildren} children (max ${room.maxOccupancy} total guests)` : ' (max 2 guests)'}.
+                  Maximum occupancy: up to {room.maxOccupancy} total guests.
                 </p>
               </div>
 
-              {/* Amenities */}
-              <div className="bg-white border p-4 p-md-5" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
-                <SectionHeading
-                  eyebrow="Suite Inclusions"
-                  title="Amenities & Bespoke Services"
-                  className="mb-4"
-                />
-                <AmenityList amenities={room.amenities} grouped />
-              </div>
+              {room.amenities?.length > 0 && (
+                <div className="bg-white border p-4 p-md-5" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}>
+                  <SectionHeading
+                    eyebrow="Suite Inclusions"
+                    title="Amenities & Bespoke Services"
+                    className="mb-4"
+                  />
+                  <AmenityList amenities={room.amenities} grouped />
+                </div>
+              )}
             </div>
 
-            {/* Availability Search & Direct Booking Panel */}
+            {/* Live Availability Search & Direct Booking Panel */}
             <aside className="col-lg-5 ls-public-sticky-panel" aria-label="Availability and reservation panel">
               <div className="ls-public-summary-card">
                 <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
-                  <span className="ls-eyebrow">Check Availability</span>
-                  <span className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>
-                    {room.totalInventory} total in category
-                  </span>
+                  <span className="ls-eyebrow">Live Availability</span>
                 </div>
 
                 <h2 className="font-display mb-4" style={{ fontSize: '1.5rem', color: 'var(--color-navy)' }}>
-                  Stay Dates & Rate Estimate
+                  Stay Dates &amp; Rate Estimate
                 </h2>
 
                 <DateRangeSelector
@@ -288,45 +419,43 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
                   className="mb-3"
                 />
 
-                <div className="row g-3 mb-4">
-                  <div className="col-6">
-                    <Select
-                      label="Total Guests"
-                      options={GUEST_OPTIONS}
-                      value={String(guests)}
-                      onChange={(e) => setGuests(Number(e.target.value))}
-                      placeholder=""
-                    />
-                  </div>
-                  <div className="col-6">
-                    <Select
-                      label="Suites"
-                      options={roomCountOptions}
-                      value={String(roomCount)}
-                      onChange={(e) => setRoomCount(Number(e.target.value))}
-                      placeholder=""
-                    />
-                  </div>
+                <div className="mb-4">
+                  <Select
+                    label="Total Guests"
+                    options={GUEST_OPTIONS}
+                    value={String(guests)}
+                    onChange={(e) => setGuests(Number(e.target.value))}
+                    placeholder=""
+                  />
                 </div>
 
-                {/* Live Availability Feedback */}
                 {dateValid && (
                   <div
                     className="p-3 mb-4 border d-flex align-items-start gap-2"
                     role="status"
                     style={{
                       borderRadius: 'var(--radius-sm)',
-                      backgroundColor: availability.isAvailable
-                        ? 'var(--color-success-bg)'
-                        : 'var(--color-warning-bg)',
-                      borderColor: availability.isAvailable
-                        ? 'var(--color-success-border)'
-                        : 'var(--color-warning-border)',
-                      color: availability.isAvailable ? 'var(--color-success)' : 'var(--color-warning)',
+                      backgroundColor: availState.loading
+                        ? 'var(--bg-surface-subtle)'
+                        : isAvailable
+                          ? 'var(--color-success-bg)'
+                          : 'var(--color-warning-bg)',
+                      borderColor: availState.loading
+                        ? 'var(--border-subtle)'
+                        : isAvailable
+                          ? 'var(--color-success-border)'
+                          : 'var(--color-warning-border)',
+                      color: availState.loading
+                        ? 'var(--text-secondary)'
+                        : isAvailable
+                          ? 'var(--color-success)'
+                          : 'var(--color-warning)',
                       fontSize: 'var(--text-xs)',
                     }}
                   >
-                    {availability.isAvailable ? (
+                    {availState.loading ? (
+                      <span>Checking real-time room inventory…</span>
+                    ) : isAvailable ? (
                       <>
                         <FiCheckCircle size={15} className="flex-shrink-0 mt-1" aria-hidden="true" />
                         <div>
@@ -334,7 +463,8 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
                             Available for {nights} {nights === 1 ? 'night' : 'nights'}
                           </div>
                           <div>
-                            {availability.remainingRooms} {availability.remainingRooms === 1 ? 'suite' : 'suites'} remaining in this category for your selected dates.
+                            {availState.remainingRooms}{' '}
+                            {availState.remainingRooms === 1 ? 'suite' : 'suites'} available for your selected dates.
                           </div>
                         </div>
                       </>
@@ -342,40 +472,38 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
                       <>
                         <FiAlertCircle size={15} className="flex-shrink-0 mt-1" aria-hidden="true" />
                         <div>
-                          <div className="fw-semibold">Adjustment Required</div>
-                          <div>{availability.reason}</div>
+                          <div className="fw-semibold">Unavailable</div>
+                          <div>
+                            {availState.error
+                              ? availState.error
+                              : !capacitySupported
+                                ? `Maximum occupancy for this suite is ${room.maxOccupancy} guests.`
+                                : 'No suites of this category are available for the selected dates.'}
+                          </div>
                         </div>
                       </>
                     )}
                   </div>
                 )}
 
-                {/* Estimated Breakdown */}
-                {dateValid && (
+                {dateValid && pricing && (
                   <div className="ls-public-price-rows mb-4">
                     <div className="ls-public-price-row">
                       <span>
-                        {formatCurrency(room.basePrice, hotel.currency)} × {nights} nights
-                        {roomCount > 1 ? ` × ${roomCount} suites` : ''}
+                        {formatCurrency(pricing.ratePerNight, pricing.currency)} × {pricing.totalNights} nights
                       </span>
                       <span className="fw-medium text-navy">
-                        {formatCurrency(pricing.roomSubtotal, hotel.currency)}
+                        {formatCurrency(pricing.subtotal, pricing.currency)}
                       </span>
                     </div>
                     <div className="ls-public-price-row">
-                      <span>Estimated Taxes ({hotel.taxRate}%)</span>
-                      <span>{formatCurrency(pricing.taxAmount, hotel.currency)}</span>
+                      <span>Taxes ({pricing.taxRate}%)</span>
+                      <span>{formatCurrency(pricing.taxAmount, pricing.currency)}</span>
                     </div>
-                    {pricing.additionalChargesTotal > 0 && (
-                      <div className="ls-public-price-row">
-                        <span>Additional Fees & City Levy</span>
-                        <span>{formatCurrency(pricing.additionalChargesTotal, hotel.currency)}</span>
-                      </div>
-                    )}
                     <div className="ls-public-price-row ls-public-price-row--total">
-                      <span>Estimated Stay Total</span>
+                      <span>Server-Calculated Stay Total</span>
                       <span className="font-display" style={{ fontSize: '1.35rem' }}>
-                        {formatCurrency(pricing.totalAmount, hotel.currency)}
+                        {formatCurrency(pricing.totalAmount, pricing.currency)}
                       </span>
                     </div>
                   </div>
@@ -393,7 +521,7 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
                 </Button>
 
                 <p className="text-slate text-center mt-3 mb-0" style={{ fontSize: 'var(--text-xs)' }}>
-                  Check-in {hotel.checkInTime} · Check-out {hotel.checkOutTime} · {hotel.policies?.cancellation}
+                  Check-in {hotel.checkInTime || '14:00'} · Check-out {hotel.checkOutTime || '11:00'}
                 </p>
               </div>
             </aside>
@@ -401,7 +529,6 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
         </div>
       </section>
 
-      {/* Sibling Suites */}
       {siblingRooms.length > 0 && (
         <section className="ls-public-section ls-public-section--white ls-public-section--compact">
           <div className="ls-public-container">
@@ -418,7 +545,7 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
             <div className="d-flex flex-column gap-4">
               {siblingRooms.map((alt) => (
                 <RoomCard
-                  key={alt._id}
+                  key={alt._id || alt.id}
                   room={alt}
                   hotelSlug={hotel.slug}
                   currency={hotel.currency}

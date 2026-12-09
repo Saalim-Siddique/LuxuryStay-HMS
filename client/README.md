@@ -1,16 +1,31 @@
-# React + Vite
+# LuxuryStay HMS — Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+The client contains LuxuryStay's public hotel pages and a frontend-only operations demo. The public editorial pages remain available at `/`, `/hotels`, `/hotels/:hotelSlug`, `/hotels/:hotelSlug/rooms/:roomSlug`, and `/booking`.
 
-Currently, two official plugins are available:
+## Run and validate
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm install
+npm run dev
+npm run lint
+npm run build
+```
 
-## React Compiler
+## Demo portals
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Open `/login` and select a demo persona, or enter its listed email and any non-empty password:
 
-## Expanding the Oxlint configuration
+| Role | Demo email | Portal |
+| --- | --- | --- |
+| Super Admin | `superadmin@luxurystay.demo` | `/super-admin` |
+| Hotel Admin | `hoteladmin.geneva@luxurystay.demo` | `/hotel-admin` |
+| Manager | `manager.geneva@luxurystay.demo` | `/manager` |
+| Receptionist | `reception.geneva@luxurystay.demo` | `/reception` |
+| Housekeeping Staff | `housekeeping.geneva@luxurystay.demo` | `/housekeeping` |
+| Guest | `eleanor.vance@guest.demo` | `/guest` |
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Portal data is seeded from `src/data/` and saved in browser local storage for demo continuity. Role routes and branch/guest filters are UI demonstrations only. The client does not authenticate with a server, validate tokens, process real payments, or enforce production permissions. Never use these demo controls or client-side guards as a production security boundary.
+
+Front-desk reservations use selected stay dates to filter room choices and reject overlapping room assignments. Check-in records the inspected ID type and number; enter fictional values only because details are saved locally. Housekeeping work remains pending until a manager or hotel admin verifies a completed readiness task. Service charges update the linked guest invoice and reservation balance, and fulfilled service requests are added to the folio. Demo operations create local notification and audit records. ID verification, payments, notifications, and audit history are simulated in this browser and are not production controls.
+
+The original design directions remain in place: Luxury Editorial for public booking pages and Navy Executive for operational portals.

@@ -1,55 +1,59 @@
-import api from './api';
+import api, { clearAccessToken, requestSessionRefresh, setAccessToken } from './api';
 
 /**
- * authService – all auth-related API calls.
- *
- * The server sets/clears the httpOnly refresh-token cookie on login/logout.
- * This service never receives or stores the refresh token value.
+ * authService – Phase 1 authentication endpoints.
+ * Access tokens stay in memory only; refresh tokens live in httpOnly cookies.
  */
 const authService = {
-  loginStaff: async (email, password) => {
-    const { data } = await api.post('/auth/login', { email, password });
-    return data.data; // { user, accessToken }
-    // Server also sets httpOnly refreshToken cookie
+  loginStaff: async (identifier, password) => {
+    const trimmed = String(identifier || '').trim();
+    const payload = trimmed.includes('@')
+      ? { email: trimmed, password }
+      : { identifier: trimmed, password };
+    const { data } = await api.post('/auth/login', payload, { skipAuthRefresh: true });
+    const result = data?.data || {};
+    if (result.accessToken) setAccessToken(result.accessToken);
+    return result;
   },
 
-  loginGuest: async (email, password) => {
-    const { data } = await api.post('/auth/login/guest', { email, password });
-    return data.data;
+  loginGuest: async (identifier, password) => {
+    const trimmed = String(identifier || '').trim();
+    const payload = trimmed.includes('@')
+      ? { email: trimmed, password }
+      : { identifier: trimmed, password };
+    const { data } = await api.post('/auth/login/guest', payload, { skipAuthRefresh: true });
+    const result = data?.data || {};
+    if (result.accessToken) setAccessToken(result.accessToken);
+    return result;
   },
 
   registerGuest: async (payload) => {
-    const { data } = await api.post('/auth/register/guest', payload);
-    return data.data;
+    const { data } = await api.post('/auth/register/guest', payload, { skipAuthRefresh: true });
+    const result = data?.data || {};
+    if (result.accessToken) setAccessToken(result.accessToken);
+    return result;
   },
 
-  /**
-   * refreshToken – called on page load to silently restore the session.
-   * The httpOnly cookie is sent automatically by the browser.
-   * Returns { accessToken } to be stored in memory only.
-   */
-  refreshToken: async () => {
-    const { data } = await api.post('/auth/refresh');
-    return data.data; // { accessToken }
+  refreshToken: async () => requestSessionRefresh(),
+
+  getMe: async () => {
+    const { data } = await api.get('/auth/me');
+    return data?.data?.user || null;
   },
 
-  /**
-   * logout – asks the server to invalidate the refresh-token cookie.
-   * Server clears the cookie and adds the token to its blacklist.
-   */
+  changePassword: async (currentPassword, newPassword) => {
+    const { data } = await api.patch('/auth/password', { currentPassword, newPassword });
+    clearAccessToken();
+    return data;
+  },
+
   logout: async () => {
-    const { data } = await api.post('/auth/logout');
-    return data;
-  },
-
-  forgotPassword: async (email) => {
-    const { data } = await api.post('/auth/forgot-password', { email });
-    return data;
-  },
-
-  resetPassword: async (token, password) => {
-    const { data } = await api.post('/auth/reset-password', { token, password });
-    return data;
+    try {
+      const { data } = await api.post('/auth/logout', undefined, { skipAuthRefresh: true });
+      return data;
+    } finally {
+      clearAccessToken();
+    }
   },
 };
 

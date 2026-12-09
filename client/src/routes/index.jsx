@@ -4,12 +4,14 @@ import PrivateRoute from './PrivateRoute';
 import RoleRoute from './RoleRoute';
 import { ROLES, ROLE_DEFAULT_PATH } from '../utils/constants';
 
-// ── Auth pages (implemented in Phase 1) ──────────────────────────────────────
+// ── Auth pages ───────────────────────────────────────────────────────────────
 import LoginPage from '../pages/auth/LoginPage';
+import GuestRegistrationPage from '../pages/auth/GuestRegistrationPage';
 
-// ── Placeholder / stub pages ──────────────────────────────────────────────────
+// ── Shared state and route errors ─────────────────────────────────────────────
 import NotFoundPage from '../pages/common/NotFoundPage';
 import UnauthorizedPage from '../pages/common/UnauthorizedPage';
+import PortalPage from '../pages/portals/PortalPage';
 
 // ── Public ────────────────────────────────────────────────────────────────────
 import HomePage from '../pages/public/HomePage';
@@ -21,14 +23,17 @@ import BookingPage from '../pages/public/BookingPage';
 // ── Development-only Design System preview ────────────────────────────────────
 import DesignSystemPreviewPage from '../pages/dev/DesignSystemPreviewPage';
 
-/**
- * Root router.
- * Portal-specific routes are defined here as nested trees
- * and will be expanded in later phases.
- */
-const AppRouter = () => {
-  const { user } = useAuth();
+const DashboardRedirect = () => {
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  return user ? (
+    <Navigate to={ROLE_DEFAULT_PATH[user.role] || '/'} replace />
+  ) : (
+    <Navigate to="/login" replace />
+  );
+};
 
+const AppRouter = () => {
   return (
     <BrowserRouter>
       <Routes>
@@ -39,59 +44,36 @@ const AppRouter = () => {
         <Route path="/hotels/:hotelSlug/rooms/:roomSlug" element={<RoomDetailPage />} />
         <Route path="/booking" element={<BookingPage />} />
 
-        {/* Temporary development-only Design System showcase */}
+        {/* Development-only Design System showcase */}
         {import.meta.env.DEV && (
           <Route path="/design-system" element={<DesignSystemPreviewPage />} />
         )}
 
         {/* Auth */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/register" element={<GuestRegistrationPage />} />
         <Route path="/unauthorized" element={<UnauthorizedPage />} />
 
-        {/* ── Protected portals ───────────────────────────────────────────── */}
+        {/* ── Protected role portals ──────────────────────────────────────── */}
         <Route element={<PrivateRoute />}>
-
-          {/* Guest portal */}
           <Route element={<RoleRoute allowedRoles={[ROLES.GUEST]} />}>
-            <Route path="/guest/*" element={<div className="p-4"><h3>Guest Portal – Coming in Phase 3</h3></div>} />
+            <Route path="/guest/*" element={<PortalPage />} />
           </Route>
-
-          {/* Receptionist portal */}
-          <Route element={<RoleRoute allowedRoles={[ROLES.RECEPTIONIST, ROLES.MANAGER, ROLES.HOTEL_ADMIN, ROLES.SUPER_ADMIN]} />}>
-            <Route path="/reception/*" element={<div className="p-4"><h3>Reception Portal – Coming in Phase 4</h3></div>} />
+          <Route element={<RoleRoute allowedRoles={[ROLES.STAFF]} />}>
+            <Route path="/staff/*" element={<PortalPage />} />
           </Route>
-
-          {/* Housekeeping portal */}
-          <Route element={<RoleRoute allowedRoles={[ROLES.HOUSEKEEPING, ROLES.MANAGER, ROLES.HOTEL_ADMIN, ROLES.SUPER_ADMIN]} />}>
-            <Route path="/housekeeping/*" element={<div className="p-4"><h3>Housekeeping Portal – Coming in Phase 5</h3></div>} />
+          <Route path="/reception/*" element={<Navigate to="/staff" replace />} />
+          <Route path="/housekeeping/*" element={<Navigate to="/staff" replace />} />
+          <Route path="/manager/*" element={<Navigate to="/staff" replace />} />
+          <Route element={<RoleRoute allowedRoles={[ROLES.HOTEL_ADMIN]} />}>
+            <Route path="/hotel-admin/*" element={<PortalPage />} />
           </Route>
-
-          {/* Manager portal */}
-          <Route element={<RoleRoute allowedRoles={[ROLES.MANAGER, ROLES.HOTEL_ADMIN, ROLES.SUPER_ADMIN]} />}>
-            <Route path="/manager/*" element={<div className="p-4"><h3>Manager Portal – Coming in Phase 4</h3></div>} />
-          </Route>
-
-          {/* Hotel Admin portal */}
-          <Route element={<RoleRoute allowedRoles={[ROLES.HOTEL_ADMIN, ROLES.SUPER_ADMIN]} />}>
-            <Route path="/hotel-admin/*" element={<div className="p-4"><h3>Hotel Admin Portal – Coming in Phase 2</h3></div>} />
-          </Route>
-
-          {/* Super Admin portal */}
           <Route element={<RoleRoute allowedRoles={[ROLES.SUPER_ADMIN]} />}>
-            <Route path="/super-admin/*" element={<div className="p-4"><h3>Super Admin Portal – Coming in Phase 2</h3></div>} />
+            <Route path="/super-admin/*" element={<PortalPage />} />
           </Route>
 
           {/* Dashboard redirect based on role */}
-          <Route
-            path="/dashboard"
-            element={
-              user ? (
-                <Navigate to={ROLE_DEFAULT_PATH[user.role] || '/'} replace />
-              ) : (
-                <Navigate to="/login" replace />
-              )
-            }
-          />
+          <Route path="/dashboard" element={<DashboardRedirect />} />
         </Route>
 
         {/* 404 */}

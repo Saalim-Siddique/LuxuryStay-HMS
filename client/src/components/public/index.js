@@ -11,4 +11,5 @@ export { default as SectionHeading } from './SectionHeading';
 export { default as PriceDisplay } from './PriceDisplay';
 export { default as BookingSummary } from './BookingSummary';
 export { default as DateRangeSelector } from './DateRangeSelector';
+export { default as SeoHead } from './SeoHead';
 

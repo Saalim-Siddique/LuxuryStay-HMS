@@ -1,10 +1,14 @@
 import { FiCalendar, FiCheckCircle, FiInfo, FiMapPin, FiUsers } from 'react-icons/fi';
 import { Badge } from '../index';
-import { formatHotelLocation } from '../../data/public';
+import {
+  FALLBACK_HOTEL_IMAGE,
+  applyImageFallback,
+  formatHotelLocation,
+} from '../../utils/publicHelpers';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
 /**
- * BookingSummary – Sticky itemized stay summary separating room tariff, offer privilege, taxes, and local charges.
+ * BookingSummary – Sticky itemized stay summary displaying server-calculated rates, taxes, and totals.
  */
 const BookingSummary = ({
   hotel,
@@ -13,26 +17,25 @@ const BookingSummary = ({
   checkOut,
   adults = 2,
   childrenCount = 0,
-  roomCount = 1,
   pricing,
+  loading = false,
   className = '',
 }) => {
-  if (!hotel || !room || !pricing) return null;
+  if (!hotel || !room) return null;
 
-  const {
-    currency,
-    nights,
-    nightlyRate,
-    roomSubtotal,
-    discountAmount,
-    appliedOffer,
-    taxRate,
-    taxAmount,
-    resortFeeTotal,
-    cityTaxTotal,
-    totalAmount,
-  } = pricing;
-
+  const currency = pricing?.currency || hotel.currency || 'USD';
+  const nights = pricing?.totalNights ?? pricing?.nights ?? 0;
+  const nightlyRate = pricing?.ratePerNight ?? room.basePrice ?? 0;
+  const roomSubtotal = pricing?.roomSubtotal ?? pricing?.subtotal ?? 0;
+  const serviceChargeAmount = pricing?.serviceChargeAmount ?? 0;
+  const resortFeeAmount = pricing?.resortFeeAmount ?? 0;
+  const cityTaxAmount = pricing?.cityTaxAmount ?? 0;
+  const discountAmount = pricing?.discountAmount ?? 0;
+  const taxRate = pricing?.taxRate ?? hotel.taxRate ?? 0;
+  const taxAmount = pricing?.taxAmount ?? 0;
+  const totalAmount = pricing?.totalAmount ?? 0;
+  const breakdown = pricing?.breakdown || null;
+  const cancelPolicy = pricing?.cancellationPolicy || null;
   const totalGuests = (Number(adults) || 0) + (Number(childrenCount) || 0);
 
   return (
@@ -46,9 +49,10 @@ const BookingSummary = ({
 
       <div className="ls-public-summary-hotel">
         <img
-          src={hotel.coverImage}
+          src={hotel.coverImage || FALLBACK_HOTEL_IMAGE}
           alt={hotel.name}
           className="ls-public-summary-hotel__thumb"
+          onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
         />
         <div className="min-w-0">
           <h3 className="font-display mb-1" style={{ fontSize: '1.15rem', color: 'var(--color-navy)' }}>
@@ -71,7 +75,7 @@ const BookingSummary = ({
             <span>Check-in</span>
           </span>
           <span className="fw-medium text-navy">
-            {formatDate(checkIn)} · {hotel.checkInTime}
+            {formatDate(checkIn)} · {hotel.checkInTime || '14:00'}
           </span>
         </div>
 
@@ -81,7 +85,7 @@ const BookingSummary = ({
             <span>Check-out</span>
           </span>
           <span className="fw-medium text-navy">
-            {formatDate(checkOut)} · {hotel.checkOutTime}
+            {formatDate(checkOut)} · {hotel.checkOutTime || '11:00'}
           </span>
         </div>
 
@@ -91,54 +95,89 @@ const BookingSummary = ({
             <span>Occupancy</span>
           </span>
           <span className="fw-medium text-navy">
-            {totalGuests} {totalGuests === 1 ? 'Guest' : 'Guests'} · {roomCount}{' '}
-            {roomCount === 1 ? 'Suite' : 'Suites'} · {nights} {nights === 1 ? 'Night' : 'Nights'}
+            {totalGuests} {totalGuests === 1 ? 'Guest' : 'Guests'} · {nights} {nights === 1 ? 'Night' : 'Nights'}
           </span>
         </div>
       </div>
 
-      <div className="ls-public-price-rows">
-        <div className="ls-public-price-row">
-          <span>
-            {formatCurrency(nightlyRate, currency)} × {nights} {nights === 1 ? 'night' : 'nights'}
-            {roomCount > 1 ? ` × ${roomCount} suites` : ''}
-          </span>
-          <span className="fw-medium text-navy">{formatCurrency(roomSubtotal, currency)}</span>
-        </div>
-
-        {discountAmount > 0 && appliedOffer && (
-          <div className="ls-public-price-row ls-public-price-row--discount">
-            <span>Offer Privilege ({appliedOffer.code})</span>
-            <span>−{formatCurrency(discountAmount, currency)}</span>
-          </div>
-        )}
-
-        <div className="ls-public-price-row">
-          <span>Hospitality VAT & Occupancy Tax ({taxRate}%)</span>
-          <span>{formatCurrency(taxAmount, currency)}</span>
-        </div>
-
-        {resortFeeTotal > 0 && (
+      {loading ? (
+        <p className="text-slate mb-3" style={{ fontSize: 'var(--text-xs)' }}>
+          Calculating live rate from server…
+        </p>
+      ) : pricing ? (
+        <div className="ls-public-price-rows">
           <div className="ls-public-price-row">
-            <span>Resort & Sanctuary Fee</span>
-            <span>{formatCurrency(resortFeeTotal, currency)}</span>
+            <span>
+              {formatCurrency(nightlyRate, currency)} × {nights} {nights === 1 ? 'night' : 'nights'}
+            </span>
+            <span className="fw-medium text-navy">{formatCurrency(roomSubtotal, currency)}</span>
           </div>
-        )}
 
-        {cityTaxTotal > 0 && (
-          <div className="ls-public-price-row">
-            <span>Municipal Tourist Levy</span>
-            <span>{formatCurrency(cityTaxTotal, currency)}</span>
+          {serviceChargeAmount > 0 && (
+            <div className="ls-public-price-row">
+              <span>
+                Service Charge ({breakdown?.serviceCharge?.effectiveRate ?? breakdown?.serviceCharge?.rate ?? 0}%)
+                {breakdown?.serviceCharge?.taxable ? ' · Taxable' : ''}
+              </span>
+              <span>{formatCurrency(serviceChargeAmount, currency)}</span>
+            </div>
+          )}
+
+          {resortFeeAmount > 0 && (
+            <div className="ls-public-price-row">
+              <span>
+                Resort Fee ({breakdown?.resortFee?.units ?? nights}{' '}
+                {breakdown?.resortFee?.basis === 'perGuestPerNight' ? 'guest-nights' : 'room-nights'})
+                {breakdown?.resortFee?.taxable ? ' · Taxable' : ''}
+              </span>
+              <span>{formatCurrency(resortFeeAmount, currency)}</span>
+            </div>
+          )}
+
+          {cityTaxAmount > 0 && (
+            <div className="ls-public-price-row">
+              <span>
+                City Tax ({breakdown?.cityTax?.units ?? nights}{' '}
+                {breakdown?.cityTax?.basis === 'perAdultPerNight'
+                  ? 'adult-nights'
+                  : breakdown?.cityTax?.basis === 'perChildPerNight'
+                    ? 'child-nights'
+                    : breakdown?.cityTax?.exemptChildren
+                      ? 'adult-nights (children exempt)'
+                      : 'guest-nights'}
+                )
+                {breakdown?.cityTax?.taxable ? ' · Taxable' : ''}
+              </span>
+              <span>{formatCurrency(cityTaxAmount, currency)}</span>
+            </div>
+          )}
+
+          {discountAmount > 0 && (
+            <div className="ls-public-price-row ls-public-price-row--discount">
+              <span>Discount</span>
+              <span>−{formatCurrency(discountAmount, currency)}</span>
+            </div>
+          )}
+
+          {(taxRate > 0 || taxAmount > 0) && (
+            <div className="ls-public-price-row">
+              <span>Standard Tax ({taxRate}%)</span>
+              <span>{formatCurrency(taxAmount, currency)}</span>
+            </div>
+          )}
+
+          <div className="ls-public-price-row ls-public-price-row--total">
+            <span>Estimated Stay Total</span>
+            <span className="font-display" style={{ fontSize: '1.35rem' }}>
+              {formatCurrency(totalAmount, currency)}
+            </span>
           </div>
-        )}
-
-        <div className="ls-public-price-row ls-public-price-row--total">
-          <span>Estimated Stay Total</span>
-          <span className="font-display" style={{ fontSize: '1.35rem' }}>
-            {formatCurrency(totalAmount, currency)}
-          </span>
         </div>
-      </div>
+      ) : (
+        <p className="text-slate mb-3" style={{ fontSize: 'var(--text-xs)' }}>
+          Select valid dates with an available room to view server-calculated pricing.
+        </p>
+      )}
 
       <div
         className="mt-4 pt-3 border-top d-flex flex-column gap-2"
@@ -146,11 +185,15 @@ const BookingSummary = ({
       >
         <div className="d-flex align-items-start gap-2">
           <FiCheckCircle size={14} className="text-gold-aa flex-shrink-0 mt-1" aria-hidden="true" />
-          <span>{hotel.policies?.cancellation}</span>
+          <span>
+            {cancelPolicy?.enabled && cancelPolicy?.percentage > 0
+              ? `Free cancellation up to ${cancelPolicy.freeCancellationHours ?? 24}h before check-in; ${cancelPolicy.percentage}% fee (${cancelPolicy.basis === 'totalBookingAmount' ? 'total booking' : cancelPolicy.basis === 'discountedRoomSubtotal' ? 'discounted room subtotal' : 'room subtotal'}) applies thereafter.`
+              : `Free cancellation up to ${cancelPolicy?.freeCancellationHours ?? 24}h before check-in per property policy.`}
+          </span>
         </div>
         <div className="d-flex align-items-start gap-2">
           <FiInfo size={14} className="text-slate flex-shrink-0 mt-1" aria-hidden="true" />
-          <span>Prototype reservation summary — no live payment or charge is processed.</span>
+          <span>Pricing is calculated authoritatively by the LuxuryStay reservation server.</span>
         </div>
       </div>
     </aside>
@@ -158,4 +201,3 @@ const BookingSummary = ({
 };
 
 export default BookingSummary;
-

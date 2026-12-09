@@ -1,16 +1,30 @@
 import { Link } from 'react-router-dom';
 import { FiArrowRight } from 'react-icons/fi';
+import useCms from '../../hooks/useCms';
 import HotelSearchForm from './HotelSearchForm';
 
 /**
- * HeroSection – Full-width Luxury Editorial hero with twilight property photography and search bar.
+ * HeroSection – Full-width hero powered by CMS hero config & live hotel collection.
  */
-const HeroSection = () => {
+const HeroSection = ({ featuredHotel = null, totalHotelsCount = 0, section = null }) => {
+  const { siteConfig } = useCms();
+  const heroCfg = section || (siteConfig?.sections || []).find((s) => s.type === 'hero') || {};
+  const searchCopy = siteConfig?.pageCopy?.searchBar || {};
+
+  const heroTarget = featuredHotel?.slug ? `/hotels/${featuredHotel.slug}` : heroCfg.ctaTo || '/hotels';
+  const heroTargetLabel = featuredHotel
+    ? `Featured: ${featuredHotel.name}${featuredHotel.address?.city ? `, ${featuredHotel.address.city}` : ''}`
+    : heroCfg.ctaLabel || 'Explore the Collection';
+  const collectionCountLabel =
+    totalHotelsCount > 0
+      ? `${totalHotelsCount} ${totalHotelsCount === 1 ? 'Hotel' : 'Hotels'}`
+      : 'Our Hotels';
+
   return (
-    <section className="ls-public-hero" aria-label="LuxuryStay global sanctuaries">
+    <section className="ls-public-hero" aria-label={heroCfg.title || 'LuxuryStay Hotels'}>
       <img
-        src="/images/public/hero-grand-courtyard.jpg"
-        alt="The Grand Meridian twilight lakeside courtyard and limestone colonnade in Geneva"
+        src={heroCfg.image || '/images/public/hero-grand-courtyard.jpg'}
+        alt={heroCfg.imageAlt || 'LuxuryStay hotel courtyard and pool illuminated in the evening'}
         className="ls-public-hero__media"
       />
       <div className="ls-public-hero__scrim" aria-hidden="true" />
@@ -20,19 +34,19 @@ const HeroSection = () => {
           <div className="d-flex flex-wrap align-items-end justify-content-between gap-4 mb-4">
             <div>
               <span className="ls-public-hero__eyebrow">
-                The LuxuryStay Collection · Nine Iconic Sanctuaries
+                {heroCfg.eyebrow || 'The LuxuryStay Collection'} · {collectionCountLabel}
               </span>
               <h1 className="ls-public-hero__title">
-                Architecture of Quiet Grandeur
+                {heroCfg.title || 'Thoughtful Stays in Remarkable Places'}
               </h1>
               <p className="ls-public-hero__desc">
-                From Belle Époque lakeside palaces in Geneva to hinoki-cedar pavilions in Kyoto,
-                discover intimate properties shaped by heritage stone, natural stillness, and unscripted hospitality.
+                {heroCfg.description ||
+                  'From peaceful lakeside hotels in Geneva to quiet garden stays in Kyoto, enjoy comfortable rooms, warm hospitality, and direct booking.'}
               </p>
             </div>
 
             <Link
-              to="/hotels/the-grand-meridian-geneva"
+              to={heroTarget}
               className="d-none d-lg-inline-flex align-items-center gap-2 text-ivory text-decoration-none pb-2"
               style={{
                 fontSize: 'var(--text-xs)',
@@ -41,12 +55,15 @@ const HeroSection = () => {
                 borderBottom: '1px solid rgba(200, 164, 93, 0.55)',
               }}
             >
-              <span>Pictured: The Grand Meridian, Geneva</span>
+              <span>{heroTargetLabel}</span>
               <FiArrowRight size={13} className="text-gold" aria-hidden="true" />
             </Link>
           </div>
 
-          <HotelSearchForm variant="hero" submitLabel="Explore Availability" />
+          <HotelSearchForm
+            variant="hero"
+            submitLabel={searchCopy.heroSubmitLabel || 'Check Availability'}
+          />
         </div>
       </div>
     </section>
@@ -54,4 +71,3 @@ const HeroSection = () => {
 };
 
 export default HeroSection;
-
