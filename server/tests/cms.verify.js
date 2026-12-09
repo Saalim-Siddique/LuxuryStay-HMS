@@ -12,6 +12,10 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const mongoose = require('mongoose');
+const CmsSiteConfig = require('../src/modules/cms/cmsSiteConfig.model');
+const CmsContentItem = require('../src/modules/cms/cmsContentItem.model');
+const { buildDefaultGlobalContentItems } = require('../src/modules/cms/cms.defaults');
+const { CMS_SCOPE } = require('../src/config/constants');
 
 const TEST_MONGO_URI =
   process.env.VERIFY_MONGO_URI || 'mongodb://127.0.0.1:27017/luxurystay_cms_verify';
@@ -92,8 +96,69 @@ const runSuite = async () => {
   console.log(`\nConnecting to isolated CMS test DB: ${TEST_MONGO_URI}`);
   await mongoose.connect(TEST_MONGO_URI);
   await mongoose.connection.dropDatabase();
+
+  const originalExists = CmsSiteConfig.exists;
+  const seedError = new Error('Injected CMS seed failure');
+  CmsSiteConfig.exists = async () => {
+    throw seedError;
+  };
+  try {
+    await assert.rejects(
+      seedDefaultCms(),
+      (error) => error === seedError,
+      'CMS bootstrap failures must propagate to the caller'
+    );
+  } finally {
+    CmsSiteConfig.exists = originalExists;
+  }
+
   await seedSuperAdmin();
+  await Promise.all(Array.from({ length: 5 }, () => seedDefaultCms()));
+  assert.strictEqual(
+    await CmsSiteConfig.countDocuments({ scope: CMS_SCOPE.GLOBAL }),
+    1,
+    'Concurrent CMS seeding must create one global site config'
+  );
+  assert.strictEqual(
+    await CmsContentItem.countDocuments({ scope: CMS_SCOPE.GLOBAL }),
+    buildDefaultGlobalContentItems().length,
+    'Concurrent CMS seeding must create one record for each default item'
+  );
+
+  const defaultItems = buildDefaultGlobalContentItems();
+  await CmsContentItem.deleteMany({ scope: CMS_SCOPE.GLOBAL });
+  await CmsContentItem.create({
+    ...defaultItems[0],
+    _id: new mongoose.Types.ObjectId(),
+    title: 'Custom-only global content',
+    slug: 'custom-only-global-content',
+    publishedAt: new Date(),
+  });
   await seedDefaultCms();
+  assert.strictEqual(
+    await CmsContentItem.countDocuments({ scope: CMS_SCOPE.GLOBAL }),
+    1,
+    'Custom-only global content must not trigger default seeding'
+  );
+
+  await CmsContentItem.deleteMany({ scope: CMS_SCOPE.GLOBAL });
+  const legacyItem = await CmsContentItem.create({
+    ...defaultItems[0],
+    _id: new mongoose.Types.ObjectId(),
+    title: 'Preserved legacy CMS default',
+    publishedAt: new Date(),
+  });
+  await seedDefaultCms();
+  assert.strictEqual(
+    await CmsContentItem.countDocuments({ scope: CMS_SCOPE.GLOBAL }),
+    defaultItems.length,
+    'A partial legacy seed with random IDs must be completed'
+  );
+  assert.strictEqual(
+    (await CmsContentItem.findById(legacyItem._id)).title,
+    'Preserved legacy CMS default',
+    'Reseeding must preserve existing legacy content edits'
+  );
 
   server = http.createServer(app);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -354,6 +419,43 @@ const runSuite = async () => {
   // Delete media asset cleanup
   const delMedia = await request('DELETE', `/cms/media/${asset.id}`, { token: hotelAdminAToken });
   assert.strictEqual(delMedia.status, 200);
+
+  const defaultItem = await CmsContentItem.findOne({
+    scope: CMS_SCOPE.GLOBAL,
+    hotelId: null,
+    type: buildDefaultGlobalContentItems()[0].type,
+    slug: buildDefaultGlobalContentItems()[0].slug,
+  });
+  assert.ok(defaultItem);
+  const duplicateTitle = 'Preserved legacy CMS duplicate';
+  const duplicateData = defaultItem.toObject();
+  delete duplicateData.__v;
+  await CmsContentItem.create({
+    ...duplicateData,
+    _id: new mongoose.Types.ObjectId(),
+    title: duplicateTitle,
+  });
+  await seedDefaultCms();
+  assert.strictEqual(
+    await CmsContentItem.countDocuments({
+      scope: CMS_SCOPE.GLOBAL,
+      hotelId: null,
+      type: defaultItem.type,
+      slug: defaultItem.slug,
+    }),
+    2,
+    'Reseeding must not delete existing duplicate CMS records'
+  );
+  assert.ok(
+    await CmsContentItem.exists({
+      scope: CMS_SCOPE.GLOBAL,
+      hotelId: null,
+      type: defaultItem.type,
+      slug: defaultItem.slug,
+      title: duplicateTitle,
+    }),
+    'Reseeding must preserve existing duplicate content'
+  );
 
   console.log('  [PASS] 5. Hotel/Room CMS updates, gallery primary sync, and public isolation verified\n');
   console.log('All CMS verification checks passed.');

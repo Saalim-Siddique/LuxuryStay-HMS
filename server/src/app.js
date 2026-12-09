@@ -25,6 +25,7 @@ const { sanitizeBody } = require('./middleware/sanitize');
 const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
 const apiRoutes = require('./routes/index');
+const initialize = require('./startup');
 
 const app = express();
 
@@ -120,6 +121,9 @@ if (MEDIA_STORAGE_PROVIDER === 'local') {
 }
 
 // Rate limiting is mounted before route handlers so every API call is budgeted.
+app.use('/api', (req, res, next) => {
+  initialize().then(() => next()).catch(next);
+});
 app.use('/api', apiLimiter);
 app.use('/api/v1', apiRoutes);
 

@@ -11,6 +11,7 @@ const {
 const logger = require('../utils/logger');
 
 let listenersAttached = false;
+let connectionPromise;
 
 const attachConnectionListeners = () => {
   if (listenersAttached) return;
@@ -40,16 +41,26 @@ const connectDB = async () => {
     return mongoose.connection;
   }
 
-  await mongoose.connect(MONGODB_URI, {
-    serverSelectionTimeoutMS: MONGO_SERVER_SELECTION_TIMEOUT_MS,
-    maxPoolSize: MONGO_MAX_POOL_SIZE,
-    // Build declared indexes when models are registered. Disabled only for
-    // automated test runs, where the database is created and dropped per run.
-    autoIndex: NODE_ENV !== 'test',
-  });
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(MONGODB_URI, {
+        serverSelectionTimeoutMS: MONGO_SERVER_SELECTION_TIMEOUT_MS,
+        maxPoolSize: MONGO_MAX_POOL_SIZE,
+        // Build declared indexes when models are registered. Disabled only for
+        // automated test runs, where the database is created and dropped per run.
+        autoIndex: NODE_ENV !== 'test',
+      })
+      .then(() => {
+        logger.info(`MongoDB connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
+        return mongoose.connection;
+      });
+  }
 
-  logger.info(`MongoDB connected: ${mongoose.connection.host}/${mongoose.connection.name}`);
-  return mongoose.connection;
+  try {
+    return await connectionPromise;
+  } finally {
+    connectionPromise = null;
+  }
 };
 
 /**
@@ -58,6 +69,7 @@ const connectDB = async () => {
 const disconnectDB = async () => {
   if (mongoose.connection.readyState === 0) return;
   await mongoose.disconnect();
+  connectionPromise = null;
   logger.info('MongoDB connection closed.');
 };
 

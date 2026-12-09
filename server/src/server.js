@@ -1,18 +1,14 @@
 'use strict';
 
 const app = require('./app');
-const connectDB = require('./config/db');
 const { disconnectDB } = require('./config/db');
 const { PORT, HOST, NODE_ENV } = require('./config/env');
 const logger = require('./utils/logger');
-const { seedSuperAdmin } = require('./modules/auth/auth.seed');
-const { seedDefaultCms } = require('./modules/cms/cms.seed');
+const initialize = require('./startup');
 
 const startServer = async () => {
   try {
-    await connectDB();
-    await seedSuperAdmin();
-    await seedDefaultCms();
+    await initialize();
   } catch (error) {
     logger.error('Startup failed:', error.message);
     process.exit(1);
