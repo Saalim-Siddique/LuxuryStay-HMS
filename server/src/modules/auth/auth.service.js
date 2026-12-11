@@ -5,7 +5,7 @@ const bcrypt = require('bcryptjs');
 
 const AppError = require('../../utils/AppError');
 const { BCRYPT_SALT_ROUNDS } = require('../../config/env');
-const { TOKEN_TYPE, normalizeRoleAndGroups } = require('../../config/constants');
+const { TOKEN_TYPE, ROLES, normalizeRoleAndGroups } = require('../../config/constants');
 const {
   signAccessToken,
   generateRefreshToken,
@@ -17,6 +17,7 @@ const User = require('../users/users.model');
 const Guest = require('../guests/guests.model');
 const { presentStaffUser, findStaffByIdentifier } = require('../users/users.service');
 const { presentGuest } = require('../guests/guests.service');
+const { runWithTransaction, withResourceLock, sessionOpts } = require('../../utils/transaction');
 
 // A real bcrypt hash keeps failed-login timing close to a successful check,
 // reducing account enumeration through response timing.
@@ -24,8 +25,10 @@ const DUMMY_PASSWORD_HASH = bcrypt.hashSync(crypto.randomBytes(24).toString('hex
 
 const INVALID_CREDENTIALS = 'Invalid email/username or password.';
 
-const typeToModel = (type) => (type === TOKEN_TYPE.GUEST ? Guest : User);
-const typeToRefreshUserType = (type) => (type === TOKEN_TYPE.GUEST ? 'Guest' : 'User');
+const typeToRefreshUserType = (type, account) =>
+  type === TOKEN_TYPE.GUEST
+    ? (account && account.role === ROLES.GUEST ? 'User' : 'Guest')
+    : 'User';
 
 const presentAccount = (type, account) =>
   (type === TOKEN_TYPE.GUEST ? presentGuest(account) : presentStaffUser(account));
@@ -49,7 +52,7 @@ const issueSession = async ({ account, type, ip, userAgent, family }) => {
   await RefreshToken.create({
     tokenHash: hashToken(rawRefreshToken),
     userId: account._id,
-    userType: typeToRefreshUserType(type),
+    userType: typeToRefreshUserType(type, account),
     family: family || crypto.randomUUID(),
     expiresAt,
     createdByIp: ip || null,
@@ -71,14 +74,14 @@ const revokeAllForAccount = (accountId) =>
     { $set: { revokedAt: new Date() } }
   );
 
-const completeLogin = async (account, type, { ip, userAgent }) => {
+const completeLogin = async (account, type, { ip, userAgent, presentedAccount = null }) => {
   account.lastLogin = new Date();
   await account.save({ validateBeforeSave: false });
 
   const session = await issueSession({ account, type, ip, userAgent });
 
   return {
-    user: presentAccount(type, account),
+    user: presentedAccount || presentAccount(type, account),
     accessToken: session.accessToken,
     refreshToken: session.refreshToken,
     refreshExpiresAt: session.refreshExpiresAt,
@@ -114,25 +117,78 @@ const loginStaff = async ({ identifier, password, ip, userAgent }) => {
  */
 const loginGuest = async ({ identifier, password, ip, userAgent }) => {
   const normalized = String(identifier || '').trim().toLowerCase();
-  const guest = await Guest.findOne({ $or: [{ email: normalized }, { username: normalized }] })
+  const user = await User.findOne({
+    role: ROLES.GUEST,
+    $or: [{ email: normalized }, { username: normalized }],
+  }).select('+passwordHash +tokenVersion');
+
+  if (user) {
+    if (!user.guestId) {
+      await bcrypt.compare(String(password || ''), DUMMY_PASSWORD_HASH);
+      throw new AppError(INVALID_CREDENTIALS, 401);
+    }
+    const guest = await Guest.findById(user.guestId).select('+passwordHash +tokenVersion');
+    if (!guest || guest.isActive === false) {
+      await bcrypt.compare(String(password || ''), DUMMY_PASSWORD_HASH);
+      throw new AppError(INVALID_CREDENTIALS, 401);
+    }
+    const matches = await user.verifyPassword(password);
+    if (!matches) {
+      await bcrypt.compare(String(password || ''), DUMMY_PASSWORD_HASH);
+      throw new AppError(INVALID_CREDENTIALS, 401);
+    }
+    if (user.isActive === false) {
+      throw new AppError('This guest account has been deactivated. Contact the hotel.', 403);
+    }
+    return completeLogin(user, TOKEN_TYPE.GUEST, { ip, userAgent, presentedAccount: presentGuest(guest) });
+  }
+
+  // Legacy fallback: migrate an existing Guest passwordHash to the User collection.
+  const legacyGuest = await Guest.findOne({ $or: [{ email: normalized }, { username: normalized }] })
     .select('+passwordHash +tokenVersion');
 
-  if (!guest || !guest.passwordHash) {
+  if (!legacyGuest || !legacyGuest.passwordHash) {
     await bcrypt.compare(String(password || ''), DUMMY_PASSWORD_HASH);
     throw new AppError(INVALID_CREDENTIALS, 401);
   }
 
-  const matches = await guest.verifyPassword(password);
+  const matches = await legacyGuest.verifyPassword(password);
   if (!matches) {
     await bcrypt.compare(String(password || ''), DUMMY_PASSWORD_HASH);
     throw new AppError(INVALID_CREDENTIALS, 401);
   }
 
-  if (guest.isActive === false) {
+  if (legacyGuest.isActive === false) {
     throw new AppError('This guest account has been deactivated. Contact the hotel.', 403);
   }
 
-  return completeLogin(guest, TOKEN_TYPE.GUEST, { ip, userAgent });
+  const migratedUser = await User.findOne({ email: legacyGuest.email, role: ROLES.GUEST });
+  if (migratedUser) {
+    if (!migratedUser.guestId) {
+      migratedUser.guestId = legacyGuest._id;
+      legacyGuest.userId = migratedUser._id;
+      await Promise.all([migratedUser.save(), legacyGuest.save({ validateBeforeSave: false })]);
+    }
+  } else {
+    const createdUser = await User.create({
+      fullName: `${legacyGuest.firstName || ''} ${legacyGuest.lastName || ''}`.trim(),
+      email: legacyGuest.email,
+      ...(legacyGuest.username ? { username: legacyGuest.username } : {}),
+      passwordHash: legacyGuest.passwordHash,
+      role: ROLES.GUEST,
+      phone: legacyGuest.phone || null,
+      hotelIds: legacyGuest.hotelIds || [],
+      guestId: legacyGuest._id,
+    });
+    legacyGuest.userId = createdUser._id;
+    await legacyGuest.save({ validateBeforeSave: false });
+  }
+
+  const migrated = migratedUser
+    ? await User.findById(migratedUser._id).select('+passwordHash +tokenVersion')
+    : await User.findOne({ guestId: legacyGuest._id }).select('+passwordHash +tokenVersion');
+
+  return completeLogin(migrated, TOKEN_TYPE.GUEST, { ip, userAgent, presentedAccount: presentGuest(legacyGuest) });
 };
 
 /**
@@ -142,47 +198,123 @@ const loginGuest = async ({ identifier, password, ip, userAgent }) => {
 const registerGuest = async ({ payload, ip, userAgent }) => {
   const email = String(payload.email).trim().toLowerCase();
   const username = payload.username ? String(payload.username).trim().toLowerCase() : null;
+  const accountOwnerMessage = 'An account with that email address already exists. Please log in or use password recovery.';
 
-  const [staffWithEmail, guestWithEmail] = await Promise.all([
-    User.exists({ email }),
-    Guest.exists({ email }),
-  ]);
+  return withResourceLock([`guest-register:${email}`], async () =>
+    runWithTransaction(async (session) => {
+      const opts = sessionOpts(session);
+      const existingUsers = await User.find({ email })
+        .limit(2)
+        .select('+passwordHash +tokenVersion')
+        .setOptions(opts);
+      const existingProfiles = await Guest.find({ email }).limit(2).setOptions(opts);
 
-  if (staffWithEmail || guestWithEmail) {
-    throw new AppError('An account with that email address already exists.', 409, [
-      { field: 'email', message: 'This email address is already registered.' },
-    ]);
-  }
+      if (existingProfiles.length > 1) {
+        throw new AppError(
+          'Multiple guest profiles share this email. Contact hotel support so your identity can be resolved.',
+          409,
+          [{ field: 'email', message: 'This email matches multiple guest profiles.' }]
+        );
+      }
 
-  if (username) {
-    const [staffWithUsername, guestWithUsername] = await Promise.all([
-      User.exists({ username }),
-      Guest.exists({ username }),
-    ]);
-    if (staffWithUsername || guestWithUsername) {
-      throw new AppError('That username is already taken.', 409, [
-        { field: 'username', message: 'This username is already taken.' },
-      ]);
-    }
-  }
+      if (existingUsers.length > 0) {
+        const existingUser = existingUsers[0];
+        if (existingUser.role !== ROLES.GUEST) {
+          throw new AppError(accountOwnerMessage, 409, [
+            { field: 'email', message: 'This email belongs to a staff account. It cannot be used for guest registration.' },
+          ]);
+        }
 
-  const guest = await Guest.create({
-    firstName: payload.firstName,
-    lastName: payload.lastName,
-    email,
-    ...(username ? { username } : {}),
-    passwordHash: payload.password,
-    phone: payload.phone || null,
-  });
+        if (!existingUser.guestId && existingProfiles.length === 1) {
+          existingUser.guestId = existingProfiles[0]._id;
+          existingProfiles[0].userId = existingUser._id;
+          await existingProfiles[0].save({ ...opts, validateBeforeSave: false });
+          await existingUser.save({ ...opts, validateBeforeSave: false });
+        }
 
-  const session = await issueSession({ account: guest, type: TOKEN_TYPE.GUEST, ip, userAgent });
+        throw new AppError(accountOwnerMessage, 409, [
+          { field: 'email', message: 'A guest account already exists for this email.' },
+        ]);
+      }
 
-  return {
-    user: presentGuest(guest),
-    accessToken: session.accessToken,
-    refreshToken: session.refreshToken,
-    refreshExpiresAt: session.refreshExpiresAt,
-  };
+      if (username) {
+        const staffWithUsername = await User.exists({ username }).setOptions(opts);
+        const guestWithUsername = await Guest.exists({ username }).setOptions(opts);
+        if (staffWithUsername || guestWithUsername) {
+          throw new AppError('That username is already taken.', 409, [
+            { field: 'username', message: 'This username is already taken.' },
+          ]);
+        }
+      }
+
+      let guest = existingProfiles[0] || null;
+
+      if (!guest) {
+        const createdGuests = await Guest.create([{
+          firstName: payload.firstName,
+          lastName: payload.lastName,
+          email,
+          ...(username ? { username } : {}),
+          phone: payload.phone || null,
+        }], opts);
+        guest = createdGuests[0];
+      } else {
+        let changed = false;
+        if (!guest.phone && payload.phone) {
+          guest.phone = payload.phone;
+          changed = true;
+        }
+        if (!guest.username && username) {
+          guest.username = username;
+          changed = true;
+        }
+        if (changed) await guest.save({ ...opts, validateBeforeSave: false });
+      }
+
+      const fullName = guest
+        ? `${guest.firstName || payload.firstName || ''} ${guest.lastName || payload.lastName || ''}`.trim()
+        : `${payload.firstName} ${payload.lastName}`.trim();
+
+      let user;
+      try {
+        const createdUsers = await User.create([{
+          fullName,
+          email,
+          ...(guest.username || username ? { username: guest.username || username } : {}),
+          passwordHash: payload.password,
+          role: ROLES.GUEST,
+          phone: guest.phone || payload.phone || null,
+          hotelIds: guest.hotelIds || [],
+          guestId: guest._id,
+        }], opts);
+        user = createdUsers[0];
+      } catch (error) {
+        if (error.code === 11000) {
+          throw new AppError(accountOwnerMessage, 409, [
+            { field: 'email', message: 'A guest account already exists for this email.' },
+          ]);
+        }
+        throw error;
+      }
+
+      guest.userId = user._id;
+      await guest.save({ ...opts, validateBeforeSave: false });
+
+      const sessionResult = await issueSession({
+        account: user,
+        type: TOKEN_TYPE.GUEST,
+        ip,
+        userAgent,
+      });
+
+      return {
+        user: presentGuest(guest),
+        accessToken: sessionResult.accessToken,
+        refreshToken: sessionResult.refreshToken,
+        refreshExpiresAt: sessionResult.refreshExpiresAt,
+      };
+    })
+  );
 };
 
 /**
@@ -222,9 +354,21 @@ const refreshSession = async ({ rawToken, ip, userAgent }) => {
     throw new AppError('Your session is no longer valid. Please sign in again.', 401);
   }
 
-  const type = existing.userType === 'Guest' ? TOKEN_TYPE.GUEST : TOKEN_TYPE.STAFF;
-  const Model = typeToModel(type);
-  const account = await Model.findById(existing.userId).select('+tokenVersion');
+  let type = existing.userType === 'Guest' ? TOKEN_TYPE.GUEST : TOKEN_TYPE.STAFF;
+  let account = existing.userType === 'Guest'
+    ? await Guest.findById(existing.userId).select('+tokenVersion')
+    : await User.findById(existing.userId).select('+tokenVersion');
+  let presentedAccount = null;
+
+  if (existing.userType === 'User' && account && account.role === ROLES.GUEST) {
+    type = TOKEN_TYPE.GUEST;
+    const guest = account.guestId ? await Guest.findById(account.guestId) : null;
+    if (!guest) {
+      account = null;
+    } else {
+      presentedAccount = presentGuest(guest);
+    }
+  }
 
   if (!account || account.isActive === false) {
     await revokeFamily(existing.family);
@@ -245,7 +389,7 @@ const refreshSession = async ({ rawToken, ip, userAgent }) => {
   );
 
   return {
-    user: presentAccount(type, account),
+    user: presentedAccount || presentAccount(type, account),
     accessToken: session.accessToken,
     refreshToken: session.refreshToken,
     refreshExpiresAt: session.refreshExpiresAt,
@@ -269,8 +413,7 @@ const logout = async ({ rawToken }) => {
  * invalidates every access token (tokenVersion) and every refresh token.
  */
 const changePassword = async ({ account, currentPassword, newPassword }) => {
-  const Model = typeToModel(account.type);
-  const doc = await Model.findById(account.id).select('+passwordHash +tokenVersion');
+  const doc = await User.findById(account.id).select('+passwordHash +tokenVersion');
 
   if (!doc) throw new AppError('Account not found.', 404);
   if (!doc.passwordHash) {

@@ -1,31 +1,39 @@
-# LuxuryStay HMS — Frontend
+# LuxuryStay HMS — Frontend (`client/`)
 
-The client contains LuxuryStay's public hotel pages and a frontend-only operations demo. The public editorial pages remain available at `/`, `/hotels`, `/hotels/:hotelSlug`, `/hotels/:hotelSlug/rooms/:roomSlug`, and `/booking`.
+React **19** + Vite **8** single-page application serving the LuxuryStay public hotel storefront, booking flow, authentication pages, and role-scoped operational portals.
 
-## Run and validate
+## Prerequisites & Configuration
 
-```sh
-npm install
-npm run dev
-npm run lint
-npm run build
-```
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Configure environment variables (optional if using the Vite `/api` proxy in development):
+   ```powershell
+   Copy-Item .env.example .env
+   ```
+   Defaults:
+   - `VITE_API_BASE_URL=http://localhost:5000/api/v1`
+   - `VITE_APP_NAME=LuxuryStay HMS`
 
-## Demo portals
+3. Ensure the backend API (`../server`) is running on port `5000`.
 
-Open `/login` and select a demo persona, or enter its listed email and any non-empty password:
+## Available Scripts
 
-| Role | Demo email | Portal |
-| --- | --- | --- |
-| Super Admin | `superadmin@luxurystay.demo` | `/super-admin` |
-| Hotel Admin | `hoteladmin.geneva@luxurystay.demo` | `/hotel-admin` |
-| Manager | `manager.geneva@luxurystay.demo` | `/manager` |
-| Receptionist | `reception.geneva@luxurystay.demo` | `/reception` |
-| Housekeeping Staff | `housekeeping.geneva@luxurystay.demo` | `/housekeeping` |
-| Guest | `eleanor.vance@guest.demo` | `/guest` |
+- `npm run dev` — Starts Vite dev server at `http://localhost:5173` (proxies `/api` to `http://localhost:5000`)
+- `npm run lint` — Runs `oxlint` across `src/`
+- `npm run build` — Outputs optimized production bundle to `dist/`
+- `npm run preview` — Serves `dist/` locally
 
-Portal data is seeded from `src/data/` and saved in browser local storage for demo continuity. Role routes and branch/guest filters are UI demonstrations only. The client does not authenticate with a server, validate tokens, process real payments, or enforce production permissions. Never use these demo controls or client-side guards as a production security boundary.
+## Routes & Architecture
 
-Front-desk reservations use selected stay dates to filter room choices and reject overlapping room assignments. Check-in records the inspected ID type and number; enter fictional values only because details are saved locally. Housekeeping work remains pending until a manager or hotel admin verifies a completed readiness task. Service charges update the linked guest invoice and reservation balance, and fulfilled service requests are added to the folio. Demo operations create local notification and audit records. ID verification, payments, notifications, and audit history are simulated in this browser and are not production controls.
+- **Public Storefront**: `/`, `/hotels`, `/hotels/:hotelSlug`, `/hotels/:hotelSlug/rooms/:roomSlug`, `/booking`
+- **Authentication**: `/login`, `/register`, `/unauthorized`
+- **Role-Protected Portals** (lazy-loaded via `PortalPage.jsx` and configured in `src/pages/portals/portalConfig.js`):
+  - `/guest/*` (`guest`)
+  - `/staff/*` (`staff`, with permission-group views for Front Desk, Housekeeping, and Operations; legacy `/reception/*`, `/housekeeping/*`, `/manager/*` paths redirect cleanly to `/staff`)
+  - `/hotel-admin/*` (`hotelAdmin`)
+  - `/super-admin/*` (`superAdmin`)
+- **Development-only Design System Showcase**: `/design-system` (mounted only when `import.meta.env.DEV` is true)
 
-The original design directions remain in place: Luxury Editorial for public booking pages and Navy Executive for operational portals.
+See [`../DEMO-CREDENTIALS.md`](../DEMO-CREDENTIALS.md) for seeded demo login credentials when testing locally.

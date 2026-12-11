@@ -2,14 +2,16 @@ import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../context/AuthContext';
-import useCms from '../../hooks/useCms';
 import { ROLE_DEFAULT_PATH } from '../../utils/constants';
 import Button from '../../components/common/Button';
+import Input from '../../components/forms/Input';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
+import { useBrand } from '../../context/BrandContext';
 
 const LoginPage = () => {
   const { user, loading, login } = useAuth();
-  const { siteConfig } = useCms();
-  const authCopy = siteConfig?.pageCopy?.authPages || {};
+  const { brand } = useBrand();
+  const authCopy = STATIC_SITE_CONFIG.pageCopy.authPages;
   const navigate = useNavigate();
   const location = useLocation();
   const [mode, setMode] = useState('staff');
@@ -56,17 +58,18 @@ const LoginPage = () => {
     }
   };
 
+  const supportEmailDomain = String(brand?.supportEmail || 'hotel.com').split('@')[1] || 'hotel.com';
   return (
     <main className="demo-login">
       <div className="demo-login__brand">
-        <span className="ls-eyebrow">{authCopy.brandEyebrow || 'LuxuryStay Hospitality'}</span>
+        <span className="ls-eyebrow">{brand.brandName || authCopy.brandEyebrow || 'LuxuryStay Hospitality'}</span>
         <h1>{authCopy.loginHeadline || 'Welcome back to your stay.'}</h1>
         <p>{authCopy.loginSubtext || 'Sign in to manage your hotel operations or view your personal guest bookings.'}</p>
         <Link to="/" className="demo-login__back">← Return to the hotel collection</Link>
       </div>
       <div className="demo-login__panel">
         <span className="ls-eyebrow">
-          {mode === 'guest' ? 'Privé Guest Portal' : 'Operations workspace'}
+          {mode === 'guest' ? 'Guest Portal' : 'Operations workspace'}
         </span>
         <h2>Sign in to your portal</h2>
         <p className="text-muted">
@@ -110,17 +113,18 @@ const LoginPage = () => {
             autoComplete="username"
             required
             disabled={busy || loading}
-            placeholder={mode === 'guest' ? 'guest@example.com' : 'name@luxurystay.com'}
+            placeholder={mode === 'guest' ? 'guest@example.com' : `staff@${supportEmailDomain}`}
             value={identifier}
             onChange={(event) => {
               setIdentifier(event.target.value);
               if (error) setError('');
             }}
           />
-          <label htmlFor="login-password">Password</label>
-          <input
+          <Input
             id="login-password"
+            label="Password"
             type="password"
+            placeholder="Enter your password"
             autoComplete="current-password"
             required
             disabled={busy || loading}
@@ -137,7 +141,7 @@ const LoginPage = () => {
         </form>
 
         <p className="demo-register__signin">
-          New to LuxuryStay? <Link to="/register">Create a guest account</Link>
+          New to {brand.brandName || 'LuxuryStay'}? <Link to="/register">Create a guest account</Link>
         </p>
         <p className="demo-login__notice" role="note">
           Sessions are secured with short-lived access tokens and httpOnly refresh cookies.

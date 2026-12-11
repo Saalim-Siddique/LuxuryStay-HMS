@@ -1,9 +1,8 @@
 import { Link } from 'react-router-dom';
-import useCms from '../../hooks/useCms';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
 
 const NotFoundPage = () => {
-  const { siteConfig } = useCms();
-  const copy = siteConfig?.pageCopy?.notFoundPage || {};
+  const copy = STATIC_SITE_CONFIG.pageCopy.notFoundPage;
 
   return (
     <div

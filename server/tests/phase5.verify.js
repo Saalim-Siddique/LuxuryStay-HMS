@@ -19,8 +19,7 @@ process.env.JWT_ACCESS_SECRET = 'verify_phase5_access_secret_key_at_least_32_cha
 process.env.JWT_REFRESH_SECRET = 'verify_phase5_refresh_secret_key_at_least_32_chars_long';
 process.env.COOKIE_SECRET = 'verify_phase5_cookie_secret_key_32_chars';
 process.env.BCRYPT_SALT_ROUNDS = '10';
-process.env.API_RATE_LIMIT_MAX = '10000';
-process.env.AUTH_RATE_LIMIT_MAX = '1000';
+process.env.LOGIN_RATE_LIMIT_MAX = '1000';
 process.env.SUPER_ADMIN_EMAIL = 'superadmin.verify@luxurystay.test';
 process.env.SUPER_ADMIN_PASSWORD = 'VerifySuperPassword!2026';
 process.env.SUPER_ADMIN_NAME = 'Verify Super Admin';
@@ -166,21 +165,50 @@ const runSuite = async () => {
   assert.strictEqual(hotelCRes.status, 201);
 
   const staffPassword = 'StaffPassword!2026';
-  const createStaff = async (fullName, email, role, hotelIds) => {
+  const createStaff = async (
+    fullName,
+    email,
+    role,
+    hotelIds,
+    permissionGroups = [],
+    customPermissions = []
+  ) => {
     const r = await request('POST', '/users', {
       token: superToken,
-      body: { fullName, email, password: staffPassword, role, hotelIds },
+      body: {
+        fullName,
+        email,
+        password: staffPassword,
+        role,
+        hotelIds,
+        permissionGroups,
+        customPermissions,
+      },
     });
     assert.strictEqual(r.status, 201, `Create user ${email} failed: ${JSON.stringify(r.body)}`);
     return r.body.data.user;
   };
 
   const adminA = await createStaff('Admin Geneva', 'admin.a@luxurystay.test', 'hotelAdmin', [hotelA.id]);
-  const mgrA = await createStaff('Manager Geneva', 'mgr.a@luxurystay.test', 'manager', [hotelA.id]);
-  const recA = await createStaff('Recep Geneva', 'rec.a@luxurystay.test', 'receptionist', [hotelA.id]);
-  const hkA1 = await createStaff('HK Geneva 1', 'hk1.a@luxurystay.test', 'housekeeping', [hotelA.id]);
+  const mgrA = await createStaff(
+    'Manager Geneva',
+    'mgr.a@luxurystay.test',
+    'staff',
+    [hotelA.id],
+    ['frontDesk', 'operations'],
+    ['invoices:admin', 'payments:refund', 'reports:read', 'feedback:write']
+  );
+  const recA = await createStaff('Recep Geneva', 'rec.a@luxurystay.test', 'staff', [hotelA.id], ['frontDesk']);
+  const hkA1 = await createStaff('HK Geneva 1', 'hk1.a@luxurystay.test', 'staff', [hotelA.id], ['housekeeping']);
   const adminB = await createStaff('Admin Kyoto', 'admin.b@luxurystay.test', 'hotelAdmin', [hotelB.id]);
-  const mgrB = await createStaff('Manager Kyoto', 'mgr.b@luxurystay.test', 'manager', [hotelB.id]);
+  const mgrB = await createStaff(
+    'Manager Kyoto',
+    'mgr.b@luxurystay.test',
+    'staff',
+    [hotelB.id],
+    ['frontDesk', 'operations'],
+    ['invoices:admin', 'payments:refund', 'reports:read', 'feedback:write']
+  );
 
   const adminAToken = await loginStaff(adminA.email, staffPassword);
   const mgrAToken = await loginStaff(mgrA.email, staffPassword);
@@ -346,7 +374,6 @@ const runSuite = async () => {
       body: {
         brandName: 'LuxuryStay Collection',
         defaultCancellationWindowHours: 48,
-        loyaltyProgramName: 'LuxuryStay Privé',
       },
     });
     assert.strictEqual(sysUpdate.status, 200);
@@ -354,7 +381,6 @@ const runSuite = async () => {
 
     const sysGet = await request('GET', '/settings/system', { token: superToken });
     assert.strictEqual(sysGet.status, 200);
-    assert.strictEqual(sysGet.body.data.settings.loyaltyProgramName, 'LuxuryStay Privé');
 
     pass('2. Hotel settings validation, partial preservation, policy sync & system settings');
   }
@@ -958,9 +984,9 @@ const runSuite = async () => {
       404
     );
 
-    // Manager A responds & Hotel Admin A moderates
+    // Hotel Admin A responds and moderates
     const replyRes = await request('PATCH', `/feedback/${fb1.id}/respond`, {
-      token: mgrAToken,
+      token: adminAToken,
       body: { managementReply: 'Thank you Eleanor, we look forward to welcoming you back.' },
     });
     assert.strictEqual(replyRes.status, 200);
@@ -976,6 +1002,13 @@ const runSuite = async () => {
     assert.strictEqual(pubBefore.body.data.feedback[0].guestDisplayName, 'Eleanor V.');
     assert.strictEqual(pubBefore.body.data.feedback[0].guest, undefined);
 
+    const pubGlobalBefore = await request('GET', '/feedback/public?limit=10');
+    assert.strictEqual(pubGlobalBefore.status, 200);
+    assert.strictEqual(pubGlobalBefore.body.data.feedback.length, 1);
+    assert.strictEqual(pubGlobalBefore.body.data.feedback[0].hotel.name, hotelA.name);
+    assert.strictEqual(pubGlobalBefore.body.data.feedback[0].guestDisplayName, 'Eleanor V.');
+    assert.strictEqual(pubGlobalBefore.body.data.feedback[0].guest, undefined);
+
     // Hotel Admin hides review via moderation -> hidden from public endpoint
     const modRes = await request('PATCH', `/feedback/${fb1.id}/moderate`, {
       token: adminAToken,
@@ -987,6 +1020,10 @@ const runSuite = async () => {
     const pubAfter = await request('GET', `/feedback/public/${hotelA.id}`);
     assert.strictEqual(pubAfter.status, 200);
     assert.strictEqual(pubAfter.body.data.feedback.length, 0);
+
+    const pubGlobalAfter = await request('GET', '/feedback/public?limit=10');
+    assert.strictEqual(pubGlobalAfter.status, 200);
+    assert.strictEqual(pubGlobalAfter.body.data.feedback.length, 0);
 
     // Feedback summary
     const fbSum = await request('GET', '/feedback/summary', { token: mgrAToken });
@@ -1029,7 +1066,7 @@ const runSuite = async () => {
 
     // Detail endpoint
     const targetLogId = filteredLogs.body.data.auditLogs[0].id;
-    const detailRes = await request('GET', `/audit-logs/${targetLogId}`, { token: mgrAToken });
+    const detailRes = await request('GET', `/audit-logs/${targetLogId}`, { token: adminAToken });
     assert.strictEqual(detailRes.status, 200);
     assert.strictEqual(detailRes.body.data.auditLog.id, targetLogId);
 
@@ -1042,7 +1079,7 @@ const runSuite = async () => {
       (await request('GET', `/audit-logs/${systemLog.id}`, { token: adminAToken })).status,
       403
     );
-    const hotelALogs = await request('GET', '/audit-logs?limit=100', { token: mgrAToken });
+    const hotelALogs = await request('GET', '/audit-logs?limit=100', { token: adminAToken });
     assert.strictEqual(hotelALogs.status, 200);
     assert(
       hotelALogs.body.data.auditLogs.every((l) => l.hotelId === hotelA.id),

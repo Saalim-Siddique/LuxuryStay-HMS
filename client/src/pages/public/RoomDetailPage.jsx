@@ -29,7 +29,8 @@ import {
   SectionHeading,
   SeoHead,
 } from '../../components/public';
-import useCms from '../../hooks/useCms';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
+import { useBrand } from '../../context/BrandContext';
 import { bookingService, hotelService, roomTypeService } from '../../services';
 import { calcNights, formatCurrency } from '../../utils/formatters';
 import { getDefaultStayDates, normalizePublicHotel } from '../../utils/publicHelpers';
@@ -61,7 +62,7 @@ const RoomDetailPage = () => {
 
 const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
   const navigate = useNavigate();
-  const { siteConfig } = useCms();
+  const siteConfig = STATIC_SITE_CONFIG;
   const [defaults] = useState(() => getDefaultStayDates(14, 3));
 
   const [checkIn, setCheckIn] = useState(searchParams.get('checkIn') || defaults.checkIn);
@@ -179,7 +180,8 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
     };
   }, [availRequestKey, hotelData, checkIn, checkOut, guests]);
 
-  const brandName = siteConfig?.brand?.name || 'LuxuryStay';
+  const { brand } = useBrand();
+  const brandName = brand?.brandName || siteConfig.brand.name;
   const roomSeoTitle = hotelData
     ? hotelData.room?.seo?.title || `${hotelData.room.name} | ${hotelData.hotel.name} — ${brandName}`
     : brandName;
@@ -246,8 +248,8 @@ const RoomDetailView = ({ hotelSlug, roomSlug, searchParams }) => {
   const handleProceedToBooking = () => {
     if (!canProceed) return;
     const params = new URLSearchParams({
-      hotel: hotel.slug,
-      room: room.slug,
+      hotel: hotel.id || hotel._id || hotel.slug,
+      room: room.id || room._id || room.slug,
       checkIn,
       checkOut,
       guests: String(guests),

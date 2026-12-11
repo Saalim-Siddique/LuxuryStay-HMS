@@ -15,8 +15,6 @@
  * - Safe to execute multiple times: deterministic lookup keys prevent duplicates.
  */
 
-const fs = require('fs');
-const path = require('path');
 const mongoose = require('mongoose');
 
 // Load and validate env before importing services that depend on it.
@@ -67,7 +65,6 @@ const MaintenanceRequest = require('../modules/maintenance/maintenance.model');
 const Feedback = require('../modules/feedback/feedback.model');
 const Notification = require('../modules/notifications/notifications.model');
 const AuditLog = require('../modules/auditLogs/auditLogs.model');
-const MediaAsset = require('../modules/cms/cmsMedia.model');
 const CmsSiteConfig = require('../modules/cms/cmsSiteConfig.model');
 const CmsContentItem = require('../modules/cms/cmsContentItem.model');
 
@@ -87,20 +84,16 @@ const maintenanceService = require('../modules/maintenance/maintenance.service')
 const feedbackService = require('../modules/feedback/feedback.service');
 const { recordAudit } = require('../modules/auditLogs/auditLogs.service');
 const { buildDefaultGlobalSiteConfig, buildDefaultHotelSiteConfig } = require('../modules/cms/cms.defaults');
-const { uploadImageFile } = require('../utils/mediaStorage');
 const { getHotelPolicyConfig, roundCurrency } = require('../utils/transaction');
 
 const {
   DEMO_PASSWORD,
-  IMAGE_CATALOG,
   HOTELS_CATALOG,
   DEMO_USERS,
   DEMO_GUESTS,
   buildPakistanGlobalSiteConfig,
-  buildPakistanGlobalContentItems,
 } = require('./demoData.catalog');
 
-const CLIENT_PUBLIC_IMAGES_DIR = path.resolve(__dirname, '../../../client/public/images/public');
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 const utcDayOffset = (days = 0, hour = 0) => {
@@ -149,81 +142,8 @@ const ensureDemoSuperAdmin = async () => {
   return user;
 };
 
-// ── 2. Upload Curated Hospitality Images to Cloudinary (Deduplicated) ────────
-const seedMediaLibrary = async (superAdminDoc) => {
-  const mediaByKey = {};
-  let newlyUploaded = 0;
-
-  for (const entry of IMAGE_CATALOG) {
-    let asset = await MediaAsset.findOne({
-      scope: CMS_SCOPE.GLOBAL,
-      hotelId: null,
-      originalName: entry.fileName,
-      isActive: true,
-    });
-
-    if (!asset) {
-      const localPath = path.join(CLIENT_PUBLIC_IMAGES_DIR, entry.fileName);
-      if (!fs.existsSync(localPath)) {
-        throw new Error(`Missing source image file: ${localPath}`);
-      }
-      const buffer = await fs.promises.readFile(localPath);
-      const uploaded = await uploadImageFile(
-        {
-          buffer,
-          originalname: entry.fileName,
-          mimetype: 'image/jpeg',
-          size: buffer.length,
-        },
-        { folder: `global/demo-pk/${entry.folder}` }
-      );
-
-      asset = await MediaAsset.create({
-        scope: CMS_SCOPE.GLOBAL,
-        hotelId: null,
-        provider: uploaded.provider,
-        url: uploaded.url,
-        publicId: uploaded.publicId,
-        folder: uploaded.folder,
-        originalName: entry.fileName,
-        mimeType: uploaded.mimeType,
-        format: uploaded.format,
-        bytes: uploaded.bytes,
-        width: uploaded.width,
-        height: uploaded.height,
-        alt: entry.alt,
-        caption: entry.caption,
-        tags: ['demo-seed', entry.folder],
-        uploadedBy: superAdminDoc._id,
-        isActive: true,
-      });
-      newlyUploaded += 1;
-    }
-
-    mediaByKey[entry.key] = asset;
-  }
-
-  const imgUrl = (key) => mediaByKey[key]?.url || `/images/public/${IMAGE_CATALOG.find((i) => i.key === key)?.fileName || 'hero-grand-courtyard.jpg'}`;
-  const mediaItem = (key, order = 0, isPrimary = order === 0, customAlt = null, customCaption = null) => {
-    const asset = mediaByKey[key];
-    return {
-      mediaId: asset?._id || null,
-      url: imgUrl(key),
-      publicId: asset?.publicId || null,
-      alt: customAlt || asset?.alt || '',
-      caption: customCaption || asset?.caption || '',
-      isPrimary,
-      order,
-    };
-  };
-
-  return { mediaByKey, imgUrl, mediaItem, newlyUploaded };
-};
-
 // ── 3. System Settings, Hotels, and Per-Hotel Configurable Policies ──────────
-const seedHotelsAndSettings = async (superAdminActor, mediaHelpers) => {
-  const { imgUrl, mediaItem } = mediaHelpers;
-
+const seedHotelsAndSettings = async (superAdminActor) => {
   // Initialize system settings only if absent (or update if never configured)
   const existingSystemSettings = await Settings.findOne({ scope: 'system' });
   if (!existingSystemSettings) {
@@ -233,7 +153,6 @@ const seedHotelsAndSettings = async (superAdminActor, mediaHelpers) => {
         supportEmail: 'concierge@luxurystay.pk',
         supportPhone: '+92 51 111 589 879',
         defaultCurrency: 'PKR',
-        loyaltyProgramName: 'LuxuryStay Privé Pakistan',
         allowGuestSelfRegistration: true,
         autoAssignHousekeepingOnCheckout: true,
         requireSupervisorVerificationForHousekeeping: true,
@@ -269,13 +188,11 @@ const seedHotelsAndSettings = async (superAdminActor, mediaHelpers) => {
   let hotelsCreated = 0;
 
   for (const hDef of HOTELS_CATALOG) {
-    const mediaList = hDef.imageKeys.map((k, idx) =>
-      mediaItem(k, idx, idx === 0, `${hDef.name} — view ${idx + 1}`, hDef.tagline)
-    );
+    const mediaList = [];
     const seo = {
       title: hDef.seo.title,
       description: hDef.seo.description,
-      ogImage: imgUrl(hDef.imageKeys[0]),
+      ogImage: '',
     };
 
     let hotelDoc = await Hotel.findOne({
@@ -331,11 +248,9 @@ const seedHotelsAndSettings = async (superAdminActor, mediaHelpers) => {
           email: hDef.email,
           website: hDef.website,
           starRating: hDef.starRating,
-          media: mediaList,
           amenities: hDef.amenities,
           isFeatured: hDef.isFeatured,
           displayOrder: hDef.displayOrder,
-          seo,
           checkInTime: hDef.checkInTime,
           checkOutTime: hDef.checkOutTime,
           currency: hDef.currency,
@@ -355,7 +270,6 @@ const seedHotelsAndSettings = async (superAdminActor, mediaHelpers) => {
           currency: 'PKR',
           bookingPrefix: hDef.settings.bookingPrefix,
           invoicePrefix: hDef.settings.invoicePrefix,
-          loyaltyPointsPerDollar: hDef.settings.loyaltyPointsPerDollar,
           pricingPolicy: hDef.settings.pricingPolicy,
           bookingPolicy: {
             minAdvanceBookingHours: 2,
@@ -480,7 +394,6 @@ const seedStaffAndGuests = async (superAdminDoc, hotelsByCode) => {
         idType: gDef.idType,
         idNumber: gDef.idNumber,
         address: gDef.address,
-        loyaltyPoints: gDef.loyaltyPoints,
         preferences: gDef.preferences,
         isActive: true,
         hotelId: hotelIds[0] || null,
@@ -496,8 +409,7 @@ const seedStaffAndGuests = async (superAdminDoc, hotelsByCode) => {
 };
 
 // ── 5. Room Types, Individual Rooms & Hotel Services ─────────────────────────
-const seedInventoryAndServices = async (superAdminActor, hotelsByCode, mediaHelpers) => {
-  const { imgUrl, mediaItem } = mediaHelpers;
+const seedInventoryAndServices = async (superAdminActor, hotelsByCode) => {
   const roomTypesByCode = {}; // KHI -> [RoomType, ...]
   const roomsByCodeAndNum = {}; // KHI:101 -> Room
   const servicesByCodeAndCat = {}; // KHI:restaurant -> Service
@@ -510,13 +422,11 @@ const seedInventoryAndServices = async (superAdminActor, hotelsByCode, mediaHelp
     roomTypesByCode[hDef.code] = [];
 
     for (const rtDef of hDef.roomTypes) {
-      const mediaList = rtDef.imageKeys.map((k, idx) =>
-        mediaItem(k, idx, idx === 0, `${rtDef.name} — ${hDef.name}`, rtDef.tagline)
-      );
+      const mediaList = [];
       const seo = {
         title: `${rtDef.name} at ${hDef.name} | LuxuryStay`,
         description: rtDef.description,
-        ogImage: imgUrl(rtDef.imageKeys[0]),
+        ogImage: '',
       };
 
       let rtDoc = await RoomType.findOne({ hotelId: hotel._id, name: rtDef.name });
@@ -558,10 +468,8 @@ const seedInventoryAndServices = async (superAdminActor, hotelsByCode, mediaHelp
             view: rtDef.view,
             floorRange: rtDef.floorRange,
             amenities: rtDef.amenities,
-            media: mediaList,
             isFeatured: rtDef.isFeatured,
             displayOrder: rtDef.displayOrder,
-            seo,
           },
           superAdminActor
         );
@@ -595,7 +503,6 @@ const seedInventoryAndServices = async (superAdminActor, hotelsByCode, mediaHelp
       const sDef = hDef.services[sIdx];
       const normalizedName = sDef.name.trim().toLowerCase();
       let svcDoc = await Service.findOne({ hotelId: hotel._id, normalizedName });
-      const svcMedia = mediaItem(sDef.imageKey, 0, true, sDef.name, sDef.subtitle);
       if (!svcDoc) {
         const created = await servicesService.createService(
           {
@@ -607,8 +514,6 @@ const seedInventoryAndServices = async (superAdminActor, hotelsByCode, mediaHelp
             category: sDef.category,
             price: sDef.price,
             unit: sDef.unit,
-            media: svcMedia,
-            image: svcMedia.url,
             showOnPublicWebsite: true,
             displayOrder: sIdx + 1,
             isAvailable: true,
@@ -631,7 +536,6 @@ const seedInventoryAndServices = async (superAdminActor, hotelsByCode, mediaHelp
             location: sDef.location,
             price: sDef.price,
             unit: sDef.unit,
-            media: svcMedia,
             showOnPublicWebsite: true,
             displayOrder: sIdx + 1,
             availabilityHours: sDef.availabilityHours,
@@ -654,14 +558,13 @@ const seedInventoryAndServices = async (superAdminActor, hotelsByCode, mediaHelp
   };
 };
 
-// ── 6. Global & Hotel-Specific CMS Content (Published) ───────────────────────
-const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
-  const { imgUrl, mediaItem } = mediaHelpers;
+// ── 6. Global & Hotel-Specific CMS Configuration (Published) ────────────────
+const seedCmsContent = async (superAdminDoc, hotelsByCode) => {
   const now = new Date();
 
   // Global Site Config (preserve existing amenityCatalog)
   const defaultGlobal = buildDefaultGlobalSiteConfig();
-  const pakistanGlobal = buildPakistanGlobalSiteConfig(imgUrl);
+  const pakistanGlobal = buildPakistanGlobalSiteConfig();
   const fullGlobalData = {
     ...defaultGlobal,
     ...pakistanGlobal,
@@ -681,37 +584,9 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
       publishedBy: superAdminDoc._id,
       updatedBy: superAdminDoc._id,
     });
-  } else {
-    globalCfg.draftData = fullGlobalData;
-    globalCfg.publishedData = JSON.parse(JSON.stringify(fullGlobalData));
-    globalCfg.status = CMS_STATUS.PUBLISHED;
-    globalCfg.hasUnpublishedChanges = false;
-    globalCfg.publishedAt = now;
-    globalCfg.publishedBy = superAdminDoc._id;
-    globalCfg.updatedBy = superAdminDoc._id;
-    await globalCfg.save();
   }
 
-  // Global Content Items
   let cmsItemsUpserted = 0;
-  const globalItems = buildPakistanGlobalContentItems(imgUrl);
-  for (const item of globalItems) {
-    await CmsContentItem.findOneAndUpdate(
-      { scope: CMS_SCOPE.GLOBAL, hotelId: null, type: item.type, slug: item.slug },
-      {
-        $set: {
-          ...item,
-          publishedAt: now,
-          updatedBy: superAdminDoc._id,
-          publishedBy: superAdminDoc._id,
-        },
-        $setOnInsert: { createdBy: superAdminDoc._id },
-      },
-      { upsert: true, returnDocument: 'after' }
-    );
-    cmsItemsUpserted += 1;
-  }
-
   // Hotel-scoped CMS Config + Content Items for each of the 7 Pakistani hotels
   for (const hDef of HOTELS_CATALOG) {
     const hotel = hotelsByCode[hDef.code];
@@ -721,14 +596,14 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
       seo: {
         title: hDef.seo.title,
         description: hDef.seo.description,
-        ogImage: imgUrl(hDef.imageKeys[0]),
+        ogImage: '',
       },
       heroBanner: {
         showCustomBanner: true,
         eyebrow: hDef.region,
         headline: hDef.name,
         subtitle: hDef.tagline,
-        image: imgUrl(hDef.imageKeys[0]),
+        image: '',
         imageAlt: `${hDef.name} — ${hDef.address.city}`,
       },
       sidebar: {
@@ -739,10 +614,9 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
       },
     };
 
-    await CmsSiteConfig.findOneAndUpdate(
+    await CmsSiteConfig.updateOne(
       { scope: CMS_SCOPE.HOTEL, hotelId: hotel._id },
-      {
-        $set: {
+      { $setOnInsert: {
           scope: CMS_SCOPE.HOTEL,
           hotelId: hotel._id,
           status: CMS_STATUS.PUBLISHED,
@@ -752,9 +626,8 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
           publishedAt: now,
           publishedBy: superAdminDoc._id,
           updatedBy: superAdminDoc._id,
-        },
-      },
-      { upsert: true, returnDocument: 'after' }
+        } },
+      { upsert: true }
     );
 
     const hotelItems = [
@@ -765,7 +638,7 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
         title: hDef.services[0].name,
         subtitle: hDef.services[0].location,
         description: hDef.services[0].subtitle,
-        primaryImage: mediaItem(hDef.imageKeys[2] || 'fine_dining', 0, true),
+        primaryImage: null,
         metadata: { hours: hDef.services[0].availabilityHours, location: hDef.services[0].location },
         displayOrder: 0,
       },
@@ -776,7 +649,7 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
         title: hDef.services[5].name,
         subtitle: `${hDef.address.city}, ${hDef.address.state}`,
         description: hDef.services[5].subtitle,
-        primaryImage: mediaItem(hDef.imageKeys[1] || hDef.imageKeys[0], 0, true),
+        primaryImage: null,
         metadata: { hours: hDef.services[5].availabilityHours, location: hDef.services[5].location },
         displayOrder: 0,
       },
@@ -787,7 +660,7 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
         title: `Early Arrival & Breakfast Privilege — ${hDef.address.city}`,
         subtitle: 'Complimentary morning breakfast & flexible check-in when available',
         description: `Book directly at ${hDef.name} for instant PKR confirmation, transparent tax breakdown, and priority room allocation.`,
-        primaryImage: mediaItem(hDef.imageKeys[0], 0, true),
+        primaryImage: null,
         metadata: { code: `${hDef.code}DIRECT`, badgeLabel: 'Direct Rate · PKR', ctaLabel: 'Reserve Offer' },
         displayOrder: 0,
       },
@@ -798,17 +671,16 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
         title: `Airport & Regional Transfers Available in ${hDef.address.city}`,
         subtitle: '24-hour concierge coordination',
         description: `Arrange chauffeur pickup (${hDef.services[4].name}) directly through our front desk after confirming your booking.`,
-        primaryImage: mediaItem(hDef.imageKeys[0], 0, true),
+        primaryImage: null,
         metadata: { badgeText: 'Concierge Service', ctaLabel: 'Book Your Stay' },
         displayOrder: 0,
       },
     ];
 
     for (const item of hotelItems) {
-      await CmsContentItem.findOneAndUpdate(
+      const result = await CmsContentItem.updateOne(
         { scope: CMS_SCOPE.HOTEL, hotelId: hotel._id, type: item.type, slug: item.slug },
-        {
-          $set: {
+        { $setOnInsert: {
             scope: CMS_SCOPE.HOTEL,
             hotelId: hotel._id,
             ...item,
@@ -818,12 +690,11 @@ const seedCmsContent = async (superAdminDoc, hotelsByCode, mediaHelpers) => {
             publishedAt: now,
             updatedBy: superAdminDoc._id,
             publishedBy: superAdminDoc._id,
-          },
-          $setOnInsert: { createdBy: superAdminDoc._id },
-        },
-        { upsert: true, returnDocument: 'after' }
+            createdBy: superAdminDoc._id,
+          } },
+        { upsert: true }
       );
-      cmsItemsUpserted += 1;
+      cmsItemsUpserted += result.upsertedCount || 0;
     }
   }
 
@@ -1210,7 +1081,7 @@ const createHistoricalCheckedOutStay = async ({
         ratings: feedbackData.ratings,
         title: feedbackData.title,
         comment: feedbackData.comment,
-        isPublic: feedbackData.isPublic !== undefined ? feedbackData.isPublic : true,
+        isPublic: false,
       },
       toGuestActor(guest)
     );
@@ -1520,6 +1391,7 @@ const seedOperationalScenarios = async ({
       {
         hotelId: String(hotelsByCode.KHI._id),
         guestId: String(guestsByKey.hamza._id),
+        password: 'GuestPassword123',
         roomId: String(room('KHI', '201')._id),
         checkOutDate: utcDayOffset(2).toISOString(),
         adults: 2,
@@ -1647,6 +1519,7 @@ const seedOperationalScenarios = async ({
       {
         hotelId: String(hotelsByCode.ISB._id),
         guestId: String(guestsByKey.sana._id),
+        password: 'GuestPassword123',
         roomId: String(room('ISB', '201')._id),
         checkOutDate: utcDayOffset(2).toISOString(),
         adults: 1,
@@ -1840,6 +1713,7 @@ const seedOperationalScenarios = async ({
       {
         hotelId: String(hotelsByCode.PEW._id),
         guestId: String(guestsByKey.mariam._id),
+        password: 'GuestPassword123',
         roomId: String(room('PEW', '101')._id),
         checkOutDate: utcDayOffset(2).toISOString(),
         adults: 1,
@@ -1944,7 +1818,6 @@ const seedOperationalScenarios = async ({
         checkOutDate: utcDayOffset(9).toISOString(),
         children: 2,
         discountAmount: 10000,
-        discountReason: 'Privé loyalty extended-stay discount',
         specialRequests: 'Extended to 4 nights with extra child cot',
       },
       adm('KHI')
@@ -2499,25 +2372,22 @@ const seedDemoData = async () => {
     const superAdminDoc = await ensureDemoSuperAdmin();
     const superAdminActor = toActor(superAdminDoc);
 
-    const mediaHelpers = await seedMediaLibrary(superAdminDoc);
-    logger.info(
-      `📸 Media library ready (${Object.keys(mediaHelpers.mediaByKey).length} curated images, ${mediaHelpers.newlyUploaded} newly uploaded).`
-    );
+    logger.info('Demo seeding does not create or assign images; administrators manage media through the CMS.');
 
-    const { hotelsByCode, hotelsCreated } = await seedHotelsAndSettings(superAdminActor, mediaHelpers);
+    const { hotelsByCode, hotelsCreated } = await seedHotelsAndSettings(superAdminActor);
     logger.info(`🏨 Hotels & PKR pricing policies ready (${Object.keys(hotelsByCode).length} properties, ${hotelsCreated} newly created).`);
 
     const { usersByEmail, staffByHotelRole, guestsByKey, usersCreated, guestsCreated } =
       await seedStaffAndGuests(superAdminDoc, hotelsByCode);
     logger.info(`👥 Staff & Guests ready (${usersCreated} new staff, ${guestsCreated} new guests).`);
 
-    const inventory = await seedInventoryAndServices(superAdminActor, hotelsByCode, mediaHelpers);
+    const inventory = await seedInventoryAndServices(superAdminActor, hotelsByCode);
     logger.info(
       `🛏️  Inventory ready (${inventory.roomTypesCreated} new room types, ${inventory.roomsCreated} new rooms, ${inventory.servicesCreated} new services).`
     );
 
-    const cmsStats = await seedCmsContent(superAdminDoc, hotelsByCode, mediaHelpers);
-    logger.info(`📰 CMS content published (${cmsStats.cmsItemsUpserted} global & hotel content items synced).`);
+    const cmsStats = await seedCmsContent(superAdminDoc, hotelsByCode);
+    logger.info(`📰 Hotel CMS content published (${cmsStats.cmsItemsUpserted} hotel content items synced).`);
 
     const opsStats = await seedOperationalScenarios({
       superAdminActor,

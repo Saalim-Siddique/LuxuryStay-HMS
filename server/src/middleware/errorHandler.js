@@ -77,7 +77,11 @@ const errorHandler = (err, req, res, next) => {
     err.name === 'MongooseServerSelectionError' ||
     err.name === 'MongoServerSelectionError' ||
     err.name === 'MongoNetworkError' ||
-    err.name === 'MongooseTimeoutError'
+    err.name === 'MongoNetworkTimeoutError' ||
+    err.name === 'MongoWaitQueueTimeoutError' ||
+    err.name === 'MongooseTimeoutError' ||
+    (err.name === 'MongoServerError' && err.code === 50) ||
+    err.code === 'ETIMEDOUT'
   ) {
     return send(503, 'The database is temporarily unavailable. Please try again.');
   }

@@ -41,10 +41,56 @@ const verifyToken = async (req, res, next) => {
   }
 
   const isGuest = payload.typ === TOKEN_TYPE.GUEST;
-  const Model = isGuest ? Guest : User;
 
   try {
-    const account = await Model.findById(payload.sub).select('+tokenVersion');
+    let account = null;
+    if (isGuest) {
+      const guestUser = await User.findOne({
+        _id: payload.sub,
+        role: 'guest',
+      }).select('+tokenVersion');
+      if (guestUser) {
+        if (!guestUser.guestId) {
+          return unauthorized(res, 'This guest account is not linked to a guest profile.');
+        }
+        const guest = await Guest.findById(guestUser.guestId).select('+tokenVersion');
+        if (!guest) {
+          return unauthorized(res, 'The linked guest profile could not be found.');
+        }
+        if (guest.isActive === false) {
+          return unauthorized(res, 'This guest account is no longer active.');
+        }
+        account = guestUser;
+        req.user = presentGuest(guest);
+        req.auth = {
+          type: TOKEN_TYPE.GUEST,
+          accountId: String(guestUser._id),
+          guestId: String(guest._id),
+          tokenVersion: guestUser.tokenVersion || 0,
+        };
+      } else {
+        account = await Guest.findById(payload.sub).select('+tokenVersion');
+        if (account) req.user = presentGuest(account);
+        if (account) {
+          req.auth = {
+            type: TOKEN_TYPE.GUEST,
+            accountId: String(account._id),
+            guestId: String(account._id),
+            tokenVersion: account.tokenVersion || 0,
+          };
+        }
+      }
+    } else {
+      account = await User.findById(payload.sub).select('+tokenVersion');
+      if (account) req.user = presentStaffUser(account);
+      if (account) {
+        req.auth = {
+          type: TOKEN_TYPE.STAFF,
+          accountId: String(account._id),
+          tokenVersion: account.tokenVersion || 0,
+        };
+      }
+    }
 
     if (!account || account.isActive === false) {
       return unauthorized(res, 'This account is no longer active.');
@@ -57,13 +103,6 @@ const verifyToken = async (req, res, next) => {
     if (!isGuest && !account.role) {
       return unauthorized(res, 'This account has no assigned role.');
     }
-
-    req.user = isGuest ? presentGuest(account) : presentStaffUser(account);
-    req.auth = {
-      type: isGuest ? TOKEN_TYPE.GUEST : TOKEN_TYPE.STAFF,
-      accountId: String(account._id),
-      tokenVersion: account.tokenVersion || 0,
-    };
 
     return next();
   } catch (error) {

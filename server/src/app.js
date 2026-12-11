@@ -14,13 +14,11 @@ const {
   IS_PRODUCTION,
   IS_TEST,
   JSON_BODY_LIMIT,
-  MEDIA_STORAGE_PROVIDER,
   TRUST_PROXY,
-  UPLOAD_LOCAL_DIR,
 } = require('./config/env');
 
 const AppError = require('./utils/AppError');
-const { apiLimiter } = require('./middleware/rateLimiter');
+const { authApiLimiter } = require('./middleware/rateLimiter');
 const { sanitizeBody } = require('./middleware/sanitize');
 const errorHandler = require('./middleware/errorHandler');
 const notFound = require('./middleware/notFound');
@@ -108,23 +106,11 @@ if (!IS_TEST) {
 }
 
 // ── Routes ────────────────────────────────────────────────────────────────────
-// Static local upload serving (used only when MEDIA_STORAGE_PROVIDER=local in dev).
-if (MEDIA_STORAGE_PROVIDER === 'local') {
-  app.use(
-    '/uploads',
-    (req, res, next) => {
-      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
-      next();
-    },
-    express.static(UPLOAD_LOCAL_DIR)
-  );
-}
-
-// Rate limiting is mounted before route handlers so every API call is budgeted.
+// Apply request budgets only to sensitive authentication endpoints.
+app.use('/api/v1/auth', authApiLimiter);
 app.use('/api', (req, res, next) => {
   initialize().then(() => next()).catch(next);
 });
-app.use('/api', apiLimiter);
 app.use('/api/v1', apiRoutes);
 
 app.get('/', (req, res) => {

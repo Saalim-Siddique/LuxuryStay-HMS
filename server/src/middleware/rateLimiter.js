@@ -4,8 +4,9 @@ const rateLimit = require('express-rate-limit');
 
 const {
   RATE_LIMIT_WINDOW_MINUTES,
-  API_RATE_LIMIT_MAX,
-  AUTH_RATE_LIMIT_MAX,
+  LOGIN_RATE_LIMIT_WINDOW_MINUTES,
+  LOGIN_RATE_LIMIT_MAX,
+  AUTH_REGISTER_RATE_LIMIT_MAX,
   REFRESH_RATE_LIMIT_MAX,
   IS_TEST,
 } = require('../config/env');
@@ -16,9 +17,14 @@ const limitHandler = (message) => (req, res) => {
   res.status(429).json({ success: false, message });
 };
 
-const buildLimiter = ({ limit, message, skipSuccessfulRequests = false }) =>
+const buildLimiter = ({
+  limit,
+  message,
+  skipSuccessfulRequests = false,
+  windowMs: limiterWindowMs = windowMs,
+}) =>
   rateLimit({
-    windowMs,
+    windowMs: limiterWindowMs,
     limit,
     standardHeaders: true,
     legacyHeaders: false,
@@ -29,12 +35,19 @@ const buildLimiter = ({ limit, message, skipSuccessfulRequests = false }) =>
   });
 
 /**
- * Authentication limiter – login and registration attempts.
- * Successful requests are counted too, so credential stuffing is throttled.
+ * Login and password-change limiter – failed attempts are budgeted per IP,
+ * while successful requests do not consume the allowance.
  */
 const authLimiter = buildLimiter({
-  limit: AUTH_RATE_LIMIT_MAX,
-  message: `Too many authentication attempts. Please try again in ${RATE_LIMIT_WINDOW_MINUTES} minutes.`,
+  limit: LOGIN_RATE_LIMIT_MAX,
+  windowMs: LOGIN_RATE_LIMIT_WINDOW_MINUTES * 60 * 1000,
+  message: 'Too many failed authentication requests from this network. Your account is not locked.',
+  skipSuccessfulRequests: true,
+});
+
+const registrationLimiter = buildLimiter({
+  limit: AUTH_REGISTER_RATE_LIMIT_MAX,
+  message: 'The registration request limit has been reached. Your account is not locked.',
 });
 
 /**
@@ -43,15 +56,28 @@ const authLimiter = buildLimiter({
  */
 const refreshLimiter = buildLimiter({
   limit: REFRESH_RATE_LIMIT_MAX,
-  message: 'Too many session refresh attempts. Please try again later.',
+  message: 'The session refresh request limit has been reached. Sign-in remains available.',
 });
 
-/**
- * General API limiter.
- */
-const apiLimiter = buildLimiter({
-  limit: API_RATE_LIMIT_MAX,
-  message: 'Too many requests. Please slow down.',
-});
+const authApiLimiter = (req, res, next) => {
+  if (req.method === 'POST' && ['/login', '/login/guest'].includes(req.path)) {
+    return authLimiter(req, res, next);
+  }
+  if (req.method === 'POST' && req.path === '/register/guest') {
+    return registrationLimiter(req, res, next);
+  }
+  if (req.method === 'POST' && req.path === '/refresh') {
+    return refreshLimiter(req, res, next);
+  }
+  if (req.method === 'PATCH' && req.path === '/password') {
+    return authLimiter(req, res, next);
+  }
+  return next();
+};
 
-module.exports = { authLimiter, refreshLimiter, apiLimiter };
+module.exports = {
+  authApiLimiter,
+  authLimiter,
+  registrationLimiter,
+  refreshLimiter,
+};

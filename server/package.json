@@ -7,6 +7,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "lint": "eslint src/**/*.js",
+    "test:rate-limit": "node tests/rateLimiter.verify.js",
+    "test:security": "node tests/securityScope.verify.js",
     "seed:demo": "node src/scripts/seedDemoData.js",
     "migrate:roles": "node src/scripts/migrateRoles.js",
     "migrate:roles:rollback": "node src/scripts/migrateRoles.js --rollback"

@@ -15,6 +15,11 @@ const STAFF_ROLES = Object.freeze([
   ROLES.STAFF,
 ]);
 
+const USER_ROLES = Object.freeze([
+  ...STAFF_ROLES,
+  ROLES.GUEST,
+]);
+
 // Legacy role mapping for backward-compatible reads and non-destructive migration.
 const LEGACY_ROLES = Object.freeze({
   MANAGER: 'manager',
@@ -597,7 +602,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   SERVICE_CHARGE_RATE: 0,
   CHECK_IN_TIME: '14:00',
   CHECK_OUT_TIME: '11:00',
-  LOYALTY_POINTS_PER_DOLLAR: 1,
 });
 
 const DEFAULT_PRICING_POLICY = Object.freeze({
@@ -666,6 +670,7 @@ const CMS_CONTENT_TYPE = Object.freeze({
 module.exports = {
   ROLES,
   STAFF_ROLES,
+  USER_ROLES,
   LEGACY_ROLES,
   LEGACY_ROLE_MIGRATION_MAP,
   ROLE_LABELS,

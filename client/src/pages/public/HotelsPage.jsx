@@ -11,7 +11,8 @@ import {
   Select,
 } from '../../components';
 import { HotelCard, HotelSearchForm, PublicLayout, SeoHead } from '../../components/public';
-import useCms from '../../hooks/useCms';
+import { useBrand } from '../../context/BrandContext';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
 import { bookingService, hotelService, roomTypeService } from '../../services';
 import { calcNights } from '../../utils/formatters';
 import { normalizePublicHotel } from '../../utils/publicHelpers';
@@ -30,7 +31,6 @@ const PAGE_LIMIT = 6;
  * HotelsPage – Searchable, filterable, sortable, paginated portfolio directory at `/hotels`.
  */
 const HotelsPage = () => {
-  const { siteConfig, amenityMap, filterableAmenities } = useCms();
   const [searchParams, setSearchParams] = useSearchParams();
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
@@ -40,18 +40,12 @@ const HotelsPage = () => {
   const [error, setError] = useState('');
   const [reloadTick, setReloadTick] = useState(0);
 
-  const hotelsPageCopy = siteConfig?.pageCopy?.hotelsPage || {};
-  const searchCopy = siteConfig?.pageCopy?.searchBar || {};
-  const hotelsSeo = siteConfig?.seo?.pages?.hotels || {};
+  const { hotelsPage: hotelsPageCopy, searchBar: searchCopy } = STATIC_SITE_CONFIG.pageCopy;
+  const hotelsSeo = STATIC_SITE_CONFIG.seo.pages.hotels;
 
   const q = searchParams.get('q') || '';
   const locationFilter = searchParams.get('location') || 'all';
   const starFilter = searchParams.get('stars') || 'all';
-  const amenitiesParam = searchParams.get('amenity') || '';
-  const selectedAmenities = useMemo(
-    () => (amenitiesParam ? amenitiesParam.split(',').filter(Boolean) : []),
-    [amenitiesParam]
-  );
   const checkIn = searchParams.get('checkIn') || '';
   const checkOut = searchParams.get('checkOut') || '';
   const guests = Number(searchParams.get('guests')) || 0;
@@ -67,8 +61,8 @@ const HotelsPage = () => {
       try {
         const hasValidDates = Boolean(checkIn && checkOut && calcNights(checkIn, checkOut) > 0);
         const [hotelsRes, roomTypesRes, availRes] = await Promise.all([
-          hotelService.getPublic({ limit: 100 }),
-          roomTypeService.getPublic({ limit: 100 }),
+          hotelService.getAllPublic(),
+          roomTypeService.getAllPublic(),
           hasValidDates || guests > 0
             ? bookingService
                 .checkAvailability({
@@ -107,12 +101,19 @@ const HotelsPage = () => {
   }, [checkIn, checkOut, guests, reloadTick]);
 
   const filterOptions = useMemo(() => {
-    const cities = Array.from(new Set(allHotels.map((h) => h.address?.city).filter(Boolean))).sort();
+    const cityMap = new Map();
+    allHotels.forEach((h) => {
+      const clean = String(h.address?.city || '').replace(/\s+/g, ' ').trim();
+      if (!clean) return;
+      const key = clean.toLocaleLowerCase();
+      if (!cityMap.has(key)) cityMap.set(key, clean);
+    });
+    const cities = [...cityMap.values()].sort((a, b) => a.localeCompare(b));
     const countries = Array.from(
-      new Set(allHotels.map((h) => h.address?.country).filter(Boolean))
+      new Set(allHotels.map((h) => String(h.address?.country || '').trim()).filter(Boolean))
     ).sort();
-    return { cities, countries, amenityOptions: filterableAmenities };
-  }, [allHotels, filterableAmenities]);
+    return { cities, countries };
+  }, [allHotels]);
 
   const results = useMemo(() => {
     let list = [...allHotels];
@@ -134,21 +135,16 @@ const HotelsPage = () => {
     }
 
     if (locationFilter !== 'all') {
+      const normalizedLoc = String(locationFilter || '').replace(/\s+/g, ' ').trim().toLowerCase();
       list = list.filter(
         (h) =>
-          h.address?.city?.toLowerCase() === locationFilter.toLowerCase() ||
-          h.address?.country?.toLowerCase() === locationFilter.toLowerCase()
+          String(h.address?.city || '').replace(/\s+/g, ' ').trim().toLowerCase() === normalizedLoc ||
+          String(h.address?.country || '').replace(/\s+/g, ' ').trim().toLowerCase() === normalizedLoc
       );
     }
 
     if (starFilter !== 'all') {
       list = list.filter((h) => String(h.starRating) === starFilter);
-    }
-
-    if (selectedAmenities.length > 0) {
-      list = list.filter((h) =>
-        selectedAmenities.every((key) => (h.amenities || []).includes(key))
-      );
     }
 
     if (availableHotelIds) {
@@ -189,7 +185,7 @@ const HotelsPage = () => {
       page: safePage,
       limit: PAGE_LIMIT,
     };
-  }, [allHotels, q, locationFilter, starFilter, selectedAmenities, availableHotelIds, sort, page]);
+  }, [allHotels, q, locationFilter, starFilter, availableHotelIds, sort, page]);
 
   const updateParams = (updates, resetPage = true) => {
     const next = new URLSearchParams(searchParams);
@@ -224,18 +220,12 @@ const HotelsPage = () => {
 
   const handleSearchBarSubmit = (values) => {
     updateParams({
-      q: values.search,
+      location: values.location || null,
+      q: values.location ? null : values.search || null,
       checkIn: values.checkIn,
       checkOut: values.checkOut,
       guests: values.guests,
     });
-  };
-
-  const toggleAmenity = (key) => {
-    const next = selectedAmenities.includes(key)
-      ? selectedAmenities.filter((item) => item !== key)
-      : [...selectedAmenities, key];
-    updateParams({ amenity: next });
   };
 
   const handleClearAll = () => {
@@ -259,8 +249,7 @@ const HotelsPage = () => {
     (q ? 1 : 0) +
     (locationFilter !== 'all' ? 1 : 0) +
     (starFilter !== 'all' ? 1 : 0) +
-    (guests > 0 ? 1 : 0) +
-    selectedAmenities.length;
+    (guests > 0 ? 1 : 0);
 
   const filterPanelContent = (
     <div className="ls-public-filter-panel">
@@ -303,31 +292,16 @@ const HotelsPage = () => {
         />
       </div>
 
-      <div className="ls-public-filter-group">
-        <h3 className="ls-public-filter-group__title">Amenities & Facilities</h3>
-        <div className="ls-public-check-list">
-          {filterOptions.amenityOptions.map((amenity) => {
-            const checked = selectedAmenities.includes(amenity.key);
-            return (
-              <label key={amenity.key} className="ls-public-check-item">
-                <input
-                  type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleAmenity(amenity.key)}
-                />
-                <span>{amenity.label}</span>
-              </label>
-            );
-          })}
-        </div>
-      </div>
     </div>
   );
+
+  const { brand } = useBrand();
+  const brandName = brand?.brandName || STATIC_SITE_CONFIG.brand.name;
 
   return (
     <PublicLayout>
       <SeoHead
-        title={hotelsSeo.title || 'All Hotels — LuxuryStay'}
+        title={`All Hotels — ${brandName}`}
         description={hotelsSeo.description}
       />
       {/* Editorial Banner & Inline Search */}
@@ -359,10 +333,16 @@ const HotelsPage = () => {
           </div>
 
           <HotelSearchForm
-            key={`${q}-${checkIn}-${checkOut}-${guests}`}
+            key={`${locationFilter}-${q}-${checkIn}-${checkOut}-${guests}`}
             variant="inline"
             submitLabel={searchCopy.directorySubmitLabel || 'Update Search'}
-            initialValues={{ search: q, checkIn, checkOut, guests: guests || 2 }}
+            initialValues={{
+              location: locationFilter !== 'all' ? locationFilter : '',
+              search: q,
+              checkIn,
+              checkOut,
+              guests: guests || 2,
+            }}
             onSearch={handleSearchBarSubmit}
           />
         </div>
@@ -428,20 +408,6 @@ const HotelsPage = () => {
                 </button>
               )}
 
-              {selectedAmenities.map((key) => {
-                const meta = amenityMap[key];
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    className="ls-public-chip"
-                    onClick={() => toggleAmenity(key)}
-                  >
-                    <span>{meta?.label || key}</span>
-                    <FiX size={12} aria-hidden="true" />
-                  </button>
-                );
-              })}
             </div>
 
             <div style={{ minWidth: '235px' }}>

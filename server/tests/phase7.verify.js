@@ -23,8 +23,7 @@ process.env.JWT_ACCESS_SECRET = 'verify_phase7_access_secret_key_at_least_32_cha
 process.env.JWT_REFRESH_SECRET = 'verify_phase7_refresh_secret_key_at_least_32_chars_long';
 process.env.COOKIE_SECRET = 'verify_phase7_cookie_secret_key_32_chars';
 process.env.BCRYPT_SALT_ROUNDS = '10';
-process.env.API_RATE_LIMIT_MAX = '10000';
-process.env.AUTH_RATE_LIMIT_MAX = '1000';
+process.env.LOGIN_RATE_LIMIT_MAX = '1000';
 process.env.SUPER_ADMIN_EMAIL = 'superadmin.qa@luxurystay.test';
 process.env.SUPER_ADMIN_PASSWORD = 'VerifySuperPassword!2026';
 process.env.SUPER_ADMIN_NAME = 'QA Super Admin';
@@ -295,9 +294,9 @@ const run = async () => {
 
   const tamperGuest = await request('PATCH', '/guests/me', {
     token: guest1Token,
-    body: { loyaltyPoints: 99999 },
+    body: { isActive: false },
   });
-  assert.strictEqual(tamperGuest.status, 422, 'Guest cannot modify loyaltyPoints');
+  assert.strictEqual(tamperGuest.status, 422, 'Guest cannot modify account status');
 
   // Cross-hotel isolation
   const crossHotel = await request('GET', `/hotels/${hotel2.id}`, { token: admin1Token });

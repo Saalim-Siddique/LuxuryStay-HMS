@@ -643,6 +643,7 @@ const DesignSystemPreviewPage = () => {
                 <Input
                   label="Staff Passcode"
                   type="password"
+                  placeholder="Enter staff passcode"
                   defaultValue="Meridian2026"
                   leftIcon={<FiUser />}
                   hint="Includes accessible show/hide toggle button."
@@ -757,7 +758,6 @@ const DesignSystemPreviewPage = () => {
                 <div className="ls-field__label mb-2">Brand & Semantic Variants</div>
                 <div className="d-flex flex-wrap gap-2">
                   <Badge variant="navy" label="Executive Tier" />
-                  <Badge variant="gold" label="VIP Loyalty" />
                   <Badge variant="neutral" label="Standard" />
                   <Badge variant="success" label="Verified" size="sm" />
                   <Badge variant="warning" label="Action Required" size="sm" />

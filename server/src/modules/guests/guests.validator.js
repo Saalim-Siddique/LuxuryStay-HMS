@@ -22,9 +22,11 @@ const listGuestsValidator = [
   query('q').optional().isString().trim().isLength({ max: 120 }),
   query('search').optional().isString().trim().isLength({ max: 120 }),
   query('hotelId').optional().isMongoId().withMessage('Invalid hotelId filter.'),
+  query('accountStatus').optional().isIn(['portalAccountCreated', 'noPortalAccount']).withMessage('Invalid account status filter.'),
   query('nationality').optional().isString().trim().isLength({ max: 80 }),
   query('isActive').optional().isIn(['true', 'false', '1', '0']).withMessage('isActive must be true or false.'),
   query('sort').optional().isString().trim().isLength({ max: 40 }),
+  query('global').optional().isBoolean().withMessage('global must be true or false.'),
 ];
 
 const historyQueryValidator = [
@@ -68,7 +70,6 @@ const updateProfileValidator = [
   body('password').not().exists().withMessage('Use the password change endpoint.'),
   body('passwordHash').not().exists().withMessage('Password cannot be set here.'),
   body('tokenVersion').not().exists().withMessage('tokenVersion cannot be modified.'),
-  body('loyaltyPoints').not().exists().withMessage('Loyalty points cannot be set here.'),
   body('isActive').not().exists().withMessage('Account status cannot be changed here.'),
   body('hotelId').not().exists().withMessage('Hotel assignment cannot be changed here.'),
   body('hotelIds').not().exists().withMessage('Hotel assignments cannot be changed here.'),
@@ -108,9 +109,17 @@ const createGuestValidator = [
     .matches(/^[a-z0-9._-]+$/)
     .withMessage('Username may only contain letters, numbers, dot, underscore or dash.'),
   optionalString('phone', 30, 'Phone number must be text.'),
+  body('password')
+    .optional({ values: 'null' })
+    .isString()
+    .withMessage('Password must be text.')
+    .isLength({ min: 8, max: 128 })
+    .withMessage('Password must be at least 8 characters.')
+    .matches(/[A-Za-z]/)
+    .matches(/\d/)
+    .withMessage('Password must include at least one letter and one number.'),
   body('hotelId').optional({ values: 'null' }).isMongoId().withMessage('Invalid hotelId.'),
   ...sharedGuestFieldsValidator,
-  body('password').not().exists().withMessage('Staff cannot set guest portal passwords directly.'),
   body('passwordHash').not().exists().withMessage('passwordHash cannot be set directly.'),
   body('tokenVersion').not().exists().withMessage('tokenVersion cannot be set directly.'),
 ];
@@ -139,7 +148,6 @@ const updateGuestValidator = [
   body('password').not().exists().withMessage('Use the password change endpoint.'),
   body('passwordHash').not().exists().withMessage('passwordHash cannot be set directly.'),
   body('tokenVersion').not().exists().withMessage('tokenVersion cannot be modified directly.'),
-  body('loyaltyPoints').not().exists().withMessage('Loyalty points cannot be modified here.'),
   body('hotelId').not().exists().withMessage('Hotel assignment cannot be modified directly here.'),
   body('hotelIds').not().exists().withMessage('Hotel assignments cannot be modified directly here.'),
   body().custom((value) => {

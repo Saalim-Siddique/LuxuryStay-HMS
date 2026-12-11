@@ -225,8 +225,6 @@ const getHotelPolicyConfig = async (hotelId, hotelDoc = null, session = null) =>
       policy.minAdvanceBookingHours ?? DEFAULT_SETTINGS.MIN_ADVANCE_BOOKING_HOURS,
     maxAdvanceBookingDays:
       policy.maxAdvanceBookingDays ?? DEFAULT_SETTINGS.MAX_ADVANCE_BOOKING_DAYS,
-    loyaltyPointsPerDollar:
-      settings?.loyaltyPointsPerDollar ?? DEFAULT_SETTINGS.LOYALTY_POINTS_PER_DOLLAR,
     pricingPolicy,
   };
 };

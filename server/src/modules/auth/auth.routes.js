@@ -5,7 +5,6 @@ const { Router } = require('express');
 const controller = require('./auth.controller');
 const { verifyToken } = require('../../middleware/auth.middleware');
 const { validate } = require('../../middleware/validate');
-const { authLimiter, refreshLimiter } = require('../../middleware/rateLimiter');
 const {
   loginValidator,
   registerGuestValidator,
@@ -15,10 +14,10 @@ const {
 const router = Router();
 
 // ── Public ───────────────────────────────────────────────────────────────────
-router.post('/login', authLimiter, loginValidator, validate, controller.login);
-router.post('/login/guest', authLimiter, loginValidator, validate, controller.loginGuest);
-router.post('/register/guest', authLimiter, registerGuestValidator, validate, controller.registerGuest);
-router.post('/refresh', refreshLimiter, controller.refresh);
+router.post('/login', loginValidator, validate, controller.login);
+router.post('/login/guest', loginValidator, validate, controller.loginGuest);
+router.post('/register/guest', registerGuestValidator, validate, controller.registerGuest);
+router.post('/refresh', controller.refresh);
 router.post('/logout', controller.logout);
 
 // ── Authenticated ────────────────────────────────────────────────────────────

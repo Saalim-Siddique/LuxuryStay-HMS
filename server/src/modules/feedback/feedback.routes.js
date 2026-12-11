@@ -24,6 +24,7 @@ const MODERATOR_ROLES = [ROLES.SUPER_ADMIN, ROLES.HOTEL_ADMIN];
 const router = Router();
 
 // ── Public published reviews for an active hotel ─────────────────────────────
+router.get('/public', listFeedbackValidator, validate, controller.listPublic);
 router.get('/public/:hotelId', hotelIdParamValidator, listFeedbackValidator, validate, controller.listPublic);
 
 // ── Authenticated endpoints ──────────────────────────────────────────────────

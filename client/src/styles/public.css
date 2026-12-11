@@ -150,12 +150,19 @@
   height: 76px;
 }
 
-.ls-public-brand {
+.ls-public-brand,
+.ls-public-brand:visited {
   display: inline-flex;
   align-items: center;
   gap: var(--space-3);
   text-decoration: none;
   flex-shrink: 0;
+  color: var(--color-navy);
+}
+
+.ls-public-brand:hover .ls-public-brand__title,
+.ls-public-brand:focus-visible .ls-public-brand__title {
+  color: var(--color-navy);
 }
 
 .ls-public-brand__mark {
@@ -197,11 +204,24 @@
   margin-top: 2px;
 }
 
-.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-brand__title {
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-brand__title,
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-brand:hover .ls-public-brand__title,
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-brand:focus-visible .ls-public-brand__title {
   color: var(--color-white);
 }
 
 .ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-brand__sub {
+  color: var(--color-gold-400);
+}
+
+.ls-public-hero__cta-link,
+.ls-public-hero__cta-link:visited {
+  color: var(--color-ivory-100, #f9f7f2);
+  transition: color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.ls-public-hero__cta-link:hover,
+.ls-public-hero__cta-link:focus-visible {
   color: var(--color-gold-400);
 }
 
@@ -241,20 +261,24 @@
 }
 
 .ls-public-nav-link:hover,
+.ls-public-nav-link:focus-visible,
 .ls-public-nav-link.is-active {
   color: var(--color-navy);
 }
 
 .ls-public-nav-link:hover::after,
+.ls-public-nav-link:focus-visible::after,
 .ls-public-nav-link.is-active::after {
   transform: scaleX(1);
 }
 
-.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-link {
-  color: rgba(255, 255, 255, 0.86);
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-link,
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-link:visited {
+  color: rgba(255, 255, 255, 0.88);
 }
 
 .ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-link:hover,
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-link:focus-visible,
 .ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-link.is-active {
   color: var(--color-white);
 }
@@ -265,7 +289,8 @@
   gap: var(--space-3);
 }
 
-.ls-public-nav-signin {
+.ls-public-nav-signin,
+.ls-public-nav-signin:visited {
   font-size: var(--text-xs);
   font-weight: var(--font-weight-semibold);
   text-transform: uppercase;
@@ -275,15 +300,18 @@
   padding: var(--space-2) var(--space-3);
 }
 
-.ls-public-nav-signin:hover {
+.ls-public-nav-signin:hover,
+.ls-public-nav-signin:focus-visible {
   color: var(--color-navy);
 }
 
-.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-signin {
-  color: rgba(255, 255, 255, 0.84);
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-signin,
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-signin:visited {
+  color: rgba(255, 255, 255, 0.88);
 }
 
-.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-signin:hover {
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-signin:hover,
+.ls-public-navbar--overlay:not(.ls-public-navbar--scrolled) .ls-public-nav-signin:focus-visible {
   color: var(--color-white);
 }
 
@@ -455,6 +483,27 @@
   background-color: var(--color-ivory-200);
 }
 
+.ls-public-hotel-card__media--empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--color-ivory-100, #f5f2eb);
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
+.ls-public-hotel-card__empty-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: var(--text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
 .ls-public-hotel-card__img {
   width: 100%;
   height: 100%;
@@ -618,20 +667,6 @@
 }
 
 /* ── Philosophy & Brand Story ───────────────────────────────────────────────── */
-.ls-public-philosophy-frame {
-  position: relative;
-  padding: var(--space-3);
-  border: 1px solid var(--border-accent-subtle);
-  background-color: var(--color-white);
-}
-
-.ls-public-philosophy-frame img {
-  width: 100%;
-  aspect-ratio: 4 / 5;
-  object-fit: cover;
-  display: block;
-}
-
 .ls-public-pillar-list {
   display: flex;
   flex-direction: column;
@@ -720,7 +755,8 @@
   margin: 0 0 var(--space-4);
 }
 
-.ls-public-exp-card__link {
+.ls-public-exp-card__link,
+.ls-public-exp-card__link:visited {
   margin-top: auto;
   display: inline-flex;
   align-items: center;
@@ -733,60 +769,9 @@
   text-decoration: none;
 }
 
-.ls-public-exp-card__link:hover {
+.ls-public-exp-card__link:hover,
+.ls-public-exp-card__link:focus-visible {
   color: var(--color-white);
-}
-
-/* ── Special Offers ─────────────────────────────────────────────────────────── */
-.ls-public-offer-card {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  background-color: var(--color-white);
-  border: 1px solid var(--border-subtle);
-  border-top: 2px solid var(--color-gold);
-  border-radius: var(--radius-sm);
-  padding: var(--space-6);
-  transition: box-shadow var(--transition-base), border-color var(--transition-base);
-}
-
-.ls-public-offer-card:hover {
-  box-shadow: var(--shadow-sm);
-}
-
-.ls-public-offer-card__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-3);
-}
-
-.ls-public-offer-code {
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--color-navy);
-  background-color: var(--color-ivory);
-  border: 1px dashed var(--border-accent);
-  padding: 0.25rem 0.55rem;
-  border-radius: var(--radius-xs);
-}
-
-.ls-public-offer-inclusions {
-  list-style: none;
-  margin: var(--space-4) 0 var(--space-6);
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
-}
-
-.ls-public-offer-inclusions li {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
 }
 
 /* ── Editorial Photography Spread ───────────────────────────────────────────── */
@@ -1044,6 +1029,10 @@
   transition: border-color var(--transition-base), box-shadow var(--transition-base);
 }
 
+.ls-public-room-card--without-image {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .ls-public-room-card:hover {
   border-color: var(--border-accent);
   box-shadow: var(--shadow-sm);
@@ -1202,6 +1191,10 @@
   border-top: 2px solid var(--color-gold);
   padding-top: clamp(3.5rem, 6vw, 5rem);
   padding-bottom: var(--space-8);
+}
+
+.ls-public-footer p {
+  color: var(--text-inverse-muted);
 }
 
 .ls-public-footer__heading {

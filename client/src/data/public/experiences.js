@@ -60,7 +60,7 @@ export const EXPERIENCES_DATA = [
       'Dawn departures along secluded Tyrrhenian and Balearic headlands aboard bespoke Riva launches crewed by our harbour captains.',
     amenityFilter: 'infinity-pool',
     hotelSlug: 'villa-belvedere-ravello',
-    image: '/images/public/hotel-amalfi-belvedere.jpg',
+    image: '/images/public/hotel-menorca-brisa.jpg',
   },
   {
     _id: 'exp-desert',
@@ -82,7 +82,7 @@ export const EDITORIAL_GALLERY = [
     location: 'Geneva · The Grand Meridian',
     caption: 'Eighteenth-century limestone arches reflected across the evening waters of Lake Geneva.',
     hotelSlug: 'the-grand-meridian-geneva',
-    image: '/images/public/hero-grand-courtyard.jpg',
+    image: '/images/public/hotel-geneva-meridian.jpg',
     variant: 'lead',
   },
   {
@@ -100,7 +100,7 @@ export const EDITORIAL_GALLERY = [
     location: 'Kyoto · Kaze-no-Niwa Sanctuary',
     caption: 'Private cedar onsen chambers framed by moss gardens and soft morning mist.',
     hotelSlug: 'kaze-no-niwa-kyoto',
-    image: '/images/public/room-ryokan-suite.jpg',
+    image: '/images/public/hotel-kyoto-kaze.jpg',
     variant: 'standard',
   },
   {

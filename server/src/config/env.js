@@ -136,9 +136,10 @@ if (SUPER_ADMIN_USERNAME && !/^[a-z0-9._-]{3,40}$/i.test(SUPER_ADMIN_USERNAME)) 
 
 // ── Rate limiting ────────────────────────────────────────────────────────────
 const RATE_LIMIT_WINDOW_MINUTES = toInteger('RATE_LIMIT_WINDOW_MINUTES', 15, { min: 1, max: 1440 });
-const API_RATE_LIMIT_MAX = toInteger('API_RATE_LIMIT_MAX', 300, { min: 10, max: 100000 });
-const AUTH_RATE_LIMIT_MAX = toInteger('AUTH_RATE_LIMIT_MAX', 10, { min: 3, max: 1000 });
-const REFRESH_RATE_LIMIT_MAX = toInteger('REFRESH_RATE_LIMIT_MAX', 60, { min: 5, max: 5000 });
+const LOGIN_RATE_LIMIT_WINDOW_MINUTES = toInteger('LOGIN_RATE_LIMIT_WINDOW_MINUTES', 1, { min: 1, max: 60 });
+const LOGIN_RATE_LIMIT_MAX = toInteger('LOGIN_RATE_LIMIT_MAX', 1000, { min: 100, max: 100000 });
+const AUTH_REGISTER_RATE_LIMIT_MAX = toInteger('AUTH_REGISTER_RATE_LIMIT_MAX', 20, { min: 3, max: 1000 });
+const REFRESH_RATE_LIMIT_MAX = toInteger('REFRESH_RATE_LIMIT_MAX', 120, { min: 5, max: 5000 });
 
 // ── Media / Cloudinary storage ───────────────────────────────────────────────
 const CLOUDINARY_CLOUD_NAME = read('CLOUDINARY_CLOUD_NAME');
@@ -150,11 +151,11 @@ const hasCloudinaryCredentials = Boolean(
 );
 const MEDIA_STORAGE_PROVIDER = read(
   'MEDIA_STORAGE_PROVIDER',
-  hasCloudinaryCredentials ? 'cloudinary' : 'local'
+  hasCloudinaryCredentials ? 'cloudinary' : 'disabled'
 ).toLowerCase();
 
-if (!['cloudinary', 'local'].includes(MEDIA_STORAGE_PROVIDER)) {
-  problems.push('MEDIA_STORAGE_PROVIDER must be either cloudinary or local.');
+if (!['cloudinary', 'disabled'].includes(MEDIA_STORAGE_PROVIDER)) {
+  problems.push('MEDIA_STORAGE_PROVIDER must be either cloudinary or disabled.');
 }
 if (MEDIA_STORAGE_PROVIDER === 'cloudinary' && !hasCloudinaryCredentials) {
   problems.push(
@@ -192,6 +193,7 @@ module.exports = {
   MONGODB_URI,
   MONGO_SERVER_SELECTION_TIMEOUT_MS: toInteger('MONGO_SERVER_SELECTION_TIMEOUT_MS', 10000, { min: 1000, max: 120000 }),
   MONGO_MAX_POOL_SIZE: toInteger('MONGO_MAX_POOL_SIZE', 10, { min: 1, max: 200 }),
+  MONGO_WAIT_QUEUE_TIMEOUT_MS: toInteger('MONGO_WAIT_QUEUE_TIMEOUT_MS', 10000, { min: 1000, max: 120000 }),
 
   // JWT
   JWT_ACCESS_SECRET,
@@ -217,8 +219,9 @@ module.exports = {
 
   // Rate limiting
   RATE_LIMIT_WINDOW_MINUTES,
-  API_RATE_LIMIT_MAX,
-  AUTH_RATE_LIMIT_MAX,
+  LOGIN_RATE_LIMIT_WINDOW_MINUTES,
+  LOGIN_RATE_LIMIT_MAX,
+  AUTH_REGISTER_RATE_LIMIT_MAX,
   REFRESH_RATE_LIMIT_MAX,
 
   // Super admin bootstrap

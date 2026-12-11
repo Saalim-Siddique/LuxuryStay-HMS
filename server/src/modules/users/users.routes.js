@@ -8,6 +8,7 @@ const { requireRole, requirePermission } = require('../../middleware/role.middle
 const { validate } = require('../../middleware/validate');
 const { auditLogger } = require('../../middleware/auditLogger');
 const { PERMISSIONS, ROLES, STAFF_ROLES } = require('../../config/constants');
+const { uploadMiddleware } = require('../../utils/mediaStorage');
 const {
   userIdParamValidator,
   listUsersValidator,
@@ -33,6 +34,21 @@ router.patch(
   validate,
   auditLogger('user.profileUpdated', 'users'),
   controller.updateMe
+);
+
+router.post(
+  '/me/avatar',
+  requireRole(STAFF_ROLES),
+  uploadMiddleware.single('image'),
+  auditLogger('user.avatarUpdated', 'users'),
+  controller.uploadMyAvatar
+);
+
+router.delete(
+  '/me/avatar',
+  requireRole(STAFF_ROLES),
+  auditLogger('user.avatarRemoved', 'users'),
+  controller.removeMyAvatar
 );
 
 // ── Role metadata for staff admins ───────────────────────────────────────────

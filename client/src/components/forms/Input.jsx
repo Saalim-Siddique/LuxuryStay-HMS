@@ -9,6 +9,7 @@ const Input = ({
   id,
   label,
   type = 'text',
+  placeholder,
   size = 'md',
   error = '',
   hint = '',
@@ -27,6 +28,8 @@ const Input = ({
 
   const isPassword = type === 'password';
   const resolvedType = isPassword ? (showPassword ? 'text' : 'password') : type;
+  const resolvedPlaceholder =
+    placeholder !== undefined ? placeholder : isPassword ? 'Enter your password' : undefined;
   const hasRightSlot = Boolean(rightElement || isPassword);
 
   const controlClasses = [
@@ -60,6 +63,7 @@ const Input = ({
           <input
             id={inputId}
             type={resolvedType}
+            placeholder={resolvedPlaceholder}
             required={required}
             disabled={disabled}
             readOnly={readOnly}
@@ -78,8 +82,10 @@ const Input = ({
                   className="ls-input-clear"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  title={showPassword ? 'Hide password' : 'Show password'}
                 >
-                  {showPassword ? <FiEyeOff /> : <FiEye />}
+                  {showPassword ? <FiEye aria-hidden="true" /> : <FiEyeOff aria-hidden="true" />}
                 </button>
               )}
             </div>

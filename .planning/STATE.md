@@ -2,28 +2,28 @@
 gsd_state_version: '1.0'
 status: review
 progress:
-  total_phases: 6
-  completed_phases: 0
+  total_phases: 7
+  completed_phases: 6
   total_plans: 0
   completed_plans: 0
-  percent: 0
+  percent: 86
 ---
 
 # Project State
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-12-04)
+See: README.md and docs/ (updated 2026-12-11)
 
-**Core value:** Guests and hotel staff can complete their essential hotel journeys in one coherent, premium experience, now backed by a real API rather than demo-only state.
-**Current focus:** Phase 7 — Remaining QA & Production Readiness (IN PROGRESS / BLOCKED on MongoDB Atlas verification)
+**Core value:** Guests and hotel staff can complete their essential hotel journeys in one coherent, premium experience, backed by the live Express + MongoDB API.
+**Current focus:** Phase 7 — Remaining QA & Production Readiness (LOCAL QA COMPLETE / MongoDB Atlas and production verification DEFERRED)
 
 ## Current Position
 
-Phase: Phase 7 Remaining QA & Production Readiness (in progress — NOT complete)
-Plan: Configurable Pricing & Tax Policy system implemented & verified on local replica set (`rs0`); awaiting MongoDB Atlas URI verification (see `.planning/PHASE7-VERIFICATION.md`)
-Status: Client `oxlint` (0 errors, 6 warnings), `vite build` (0 errors, 181 modules), and local replica-set suites (`phase7.pricing.verify.js` 8/8, `phase7.verify.js` 7/7, `phase5.verify.js` 7/7, `phase4.verify.js` 7/7) passed with real ACID transactions; Phase 7 remains open pending MongoDB Atlas verification and manual UI walkthrough.
-Last activity: 2026-12-06 — Completed configurable Hotel Pricing & Tax Policy implementation + walk-in/manual-charge/service flag UI fixes, verified all 4 replica-set suites and client lint/build (`server/.env` untouched).
+Phase: Phase 7 Remaining QA & Production Readiness (local work complete; production verification deferred)
+Plan: Configurable Pricing & Tax Policy system implemented and verified locally; legacy role fixtures and guest-registration replica-set transaction concurrency were corrected and reverified.
+Status: Local API health passed (HTTP 200, MongoDB connected), client lint passed with warnings/no errors, client build passed, backend verification suites passed on both local standalone and replica-set databases, and Super Admin dashboard/settings browser smoke checks passed against the live local API. Atlas and production verification remain explicitly deferred.
+Last activity: 2026-12-11 — Completed a security and data-integrity re-review, fixed guest global-scope and staff identity-conflict vulnerabilities, added replica-set security regressions, updated legacy guest/loyalty fixtures, and reran the available local suites.
 
 Progress: Frontend completion remains unrecorded until manual acceptance. Backend Phases 1–5 are complete; frontend live API wiring (Phase 6) is next.
 
@@ -128,25 +128,27 @@ Recent decisions from PROJECT.md:
 
 ### Pending Todos
 
-- Configure `server/.env` with the real MongoDB Atlas `MONGODB_URI` and seed the initial `superAdmin` credentials via `server` startup or seed script.
-- Verify `/api/v1/health`, `VERIFY_MONGO_URI="<isolated-atlas-test-db>" node server/tests/phase7.verify.js`, `phase7.pricing.verify.js`, and a live walkthrough against Atlas.
+- Production-only: configure `server/.env` with a real MongoDB Atlas `MONGODB_URI` when production readiness is requested.
+- Production-only: verify `/api/v1/health`, `phase7.verify.js`, `phase7.pricing.verify.js`, and live UI walkthrough against an isolated Atlas test database.
 - Decide whether to commit the frontend & backend changes (Git operations intentionally left to user).
+- Optionally retry the Hotel Admin Room Types and check-in UI workflows in a browser using an account available in the local database.
 
 ### Blockers/Concerns
 
-- **MongoDB Atlas Unverified:** `server/.env` exists with generated JWT/cookie secrets and an intentionally untouched placeholder `MONGODB_URI`; the API refuses to boot against Atlas and Atlas transactions remain unverified.
-- **Live Browser Walkthrough on New Pricing UI:** Verified via client lint/build and full replica-set HTTP API suites; live browser click-through of `PricingPolicyEditor` and `PricingBreakdownModal` awaits Atlas/live server boot.
-- The installed GSD CLI fails to load because its package root is missing `package.json`; planning artifacts are maintained directly.
-- Legacy unused `DemoDataContext.jsx` / `client/src/data/*` (except static editorial copy helpers used cleanly on `HomePage.jsx` experiences/offers & amenity icon mapping) remain unmounted from app routes.
+- **MongoDB Atlas / Production Verification:** Deferred until explicitly requested. `server/.env` was not modified and no Atlas connection or credentials were used.
+- **Backend lint dependency:** `server/package.json` declares `eslint src/**/*.js`, but ESLint is not installed or configured in the server workspace.
+- **Manual role walkthrough:** Super Admin login, dashboard, and Pricing & Tax settings were browser-verified against the live local API. A Hotel Admin account available to this local database was not available for a role-specific live Room Types or check-in walkthrough.
+- **Legacy demo cleanup:** Removed unused `DemoDataContext.jsx`, unused `client/src/data/*` mock seeds (retaining static editorial helpers `amenities.js`, `experiences.js`, `siteContent.js`), unused `hooks/*`, unused `recharts`, and obsolete Dec-4 GSD phase files during final production cleanup.
 
 ## Deferred Items
 
 | Category | Item | Status | Deferred At |
 |----------|------|--------|-------------|
 | Production integration | PROD-01–03: server-enforced authentication, backend/database workflows, and production payment/notification/audit integrations | Deferred to v2 | Initial roadmap |
+| MongoDB Atlas verification | Atlas URI, credentials, health and transaction verification | Deferred until production-readiness testing is requested | 2026-12-11 |
 
 ## Session Continuity
 
-Last session: 2026-12-06
-Stopped at: Phase 7 Remaining QA & Production Readiness — Manager/Receptionist browser QA (13/13) and local replica-set transaction verification (7/7) passed; Phase 7 kept open/blocked pending financial fee rule confirmation and MongoDB Atlas verification (`.planning/PHASE7-VERIFICATION.md`).
+Last session: 2026-12-11
+Stopped at: Phase 7 local QA and browser smoke verification completed. Atlas and production verification explicitly deferred; live local API health and local replica-set transaction suites verified.
 Resume file: .planning/PHASE7-VERIFICATION.md

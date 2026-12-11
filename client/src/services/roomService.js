@@ -41,6 +41,29 @@ const roomService = {
     const { data } = await api.patch(`/rooms/${id}/deactivate`);
     return data?.data?.room || null;
   },
+  uploadMedia: async (id, files) => {
+    const formData = new FormData();
+    (files || []).forEach((file) => formData.append('images', file));
+    const { data } = await api.post(`/rooms/${id}/media`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data?.data?.room || null;
+  },
+  replaceMedia: async (id, publicId, file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    const { data } = await api.post(`/rooms/${id}/media/replace`, formData, {
+      params: { publicId },
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data?.data?.room || null;
+  },
+  removeMedia: async (id, publicId) => {
+    const { data } = await api.delete(`/rooms/${id}/media`, {
+      params: { publicId },
+    });
+    return data?.data?.room || null;
+  },
 };
 
 export default roomService;

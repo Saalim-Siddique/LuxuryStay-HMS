@@ -60,27 +60,32 @@
 }
 
 /* Variants */
-.ls-btn--primary {
+.ls-btn--primary,
+.ls-btn--primary:visited {
   background-color: var(--color-navy);
   border-color: var(--color-navy);
   color: var(--text-inverse);
 }
-.ls-btn--primary:hover {
+.ls-btn--primary:hover,
+.ls-btn--primary:focus-visible {
   background-color: var(--color-navy-800);
   border-color: var(--color-navy-800);
   color: var(--text-inverse);
 }
 .ls-btn--primary:active {
   background-color: var(--color-navy-950);
+  color: var(--text-inverse);
 }
 
-.ls-btn--secondary {
+.ls-btn--secondary,
+.ls-btn--secondary:visited {
   background-color: var(--color-gold);
   border-color: var(--color-gold);
   color: var(--color-navy);
   font-weight: var(--font-weight-semibold);
 }
-.ls-btn--secondary:hover {
+.ls-btn--secondary:hover,
+.ls-btn--secondary:focus-visible {
   background-color: var(--color-gold-600);
   border-color: var(--color-gold-600);
   color: var(--color-navy);
@@ -90,44 +95,52 @@
   color: var(--text-inverse);
 }
 
-.ls-btn--outline {
+.ls-btn--outline,
+.ls-btn--outline:visited {
   background-color: transparent;
   border-color: var(--border-default);
   color: var(--color-navy);
 }
-.ls-btn--outline:hover {
+.ls-btn--outline:hover,
+.ls-btn--outline:focus-visible {
   background-color: var(--bg-surface-hover);
   border-color: var(--color-navy);
   color: var(--color-navy);
 }
 
-.ls-btn--outline-gold {
+.ls-btn--outline-gold,
+.ls-btn--outline-gold:visited {
   background-color: transparent;
   border-color: var(--color-gold);
   color: var(--text-accent);
 }
-.ls-btn--outline-gold:hover {
+.ls-btn--outline-gold:hover,
+.ls-btn--outline-gold:focus-visible {
   background-color: var(--color-gold-50);
   border-color: var(--color-gold-600);
   color: var(--color-navy);
 }
 
-.ls-btn--ghost {
+.ls-btn--ghost,
+.ls-btn--ghost:visited {
   background-color: transparent;
   border-color: transparent;
   color: var(--text-secondary);
 }
-.ls-btn--ghost:hover {
+.ls-btn--ghost:hover,
+.ls-btn--ghost:focus-visible {
   background-color: var(--bg-surface-muted);
   color: var(--color-navy);
 }
 
-.ls-btn--danger {
+.ls-btn--danger,
+.ls-btn--danger:visited {
   background-color: var(--color-danger);
   border-color: var(--color-danger);
   color: var(--text-inverse);
 }
-.ls-btn--danger:hover {
+.ls-btn--danger:hover,
+.ls-btn--danger:focus-visible {
   background-color: var(--color-danger-hover);
   border-color: var(--color-danger-hover);
   color: var(--text-inverse);
@@ -251,11 +264,15 @@
 
 .ls-input-icon--left {
   left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
 }
 
 .ls-input-slot--right {
   position: absolute;
   right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
@@ -265,18 +282,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-xs);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
   transition: color var(--transition-fast), background-color var(--transition-fast);
 }
 
-.ls-input-clear:hover {
+.ls-input-clear:hover,
+.ls-input-clear:focus-visible {
   background-color: var(--bg-surface-muted);
   color: var(--color-navy);
 }

@@ -316,15 +316,24 @@ const listFeedback = async (query, actor) => {
 };
 
 const listPublicFeedback = async (hotelIdParam, query = {}) => {
-  const hotelId = assertObjectId(hotelIdParam, 'hotel');
-  const hotel = await Hotel.findOne({ _id: hotelId, isActive: true }).select('_id name slug').lean();
-  if (!hotel) throw new AppError('Hotel not found.', 404);
-
   const { page, limit, skip } = paginate(query);
   const sort = buildSort(query.sort, FEEDBACK_ALLOWED_SORT_FIELDS, '-createdAt');
+  const requestedHotelId = hotelIdParam || query.hotelId || null;
+  let hotel = null;
+  let hotelFilter;
+
+  if (requestedHotelId) {
+    const hotelId = assertObjectId(requestedHotelId, 'hotel');
+    hotel = await Hotel.findOne({ _id: hotelId, isActive: true }).select('_id name slug').lean();
+    if (!hotel) throw new AppError('Hotel not found.', 404);
+    hotelFilter = new mongoose.Types.ObjectId(hotelId);
+  } else {
+    const activeHotelIds = await Hotel.distinct('_id', { isActive: true });
+    hotelFilter = { $in: activeHotelIds };
+  }
 
   const filter = {
-    hotelId: new mongoose.Types.ObjectId(hotelId),
+    hotelId: hotelFilter,
     isPublic: true,
     moderationStatus: 'published',
   };
@@ -356,7 +365,9 @@ const listPublicFeedback = async (hotelIdParam, query = {}) => {
   ]);
 
   return {
-    hotel: { id: String(hotel._id), name: hotel.name, slug: hotel.slug },
+    hotel: hotel
+      ? { id: String(hotel._id), name: hotel.name, slug: hotel.slug }
+      : null,
     averageRating: agg[0]?.averageRating ? Math.round(agg[0].averageRating * 100) / 100 : 0,
     totalReviews: agg[0]?.totalReviews || 0,
     feedback: docs.map((doc) => presentFeedback(doc, { publicView: true })),

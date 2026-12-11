@@ -69,6 +69,15 @@ router.get(
   controller.getByGuest
 );
 
+// Printable payment receipt detail
+router.get(
+  '/:id/print',
+  requireStaffPermissionOrGuest(PERMISSIONS.PAYMENT_READ),
+  paymentIdParamValidator,
+  validate,
+  controller.getPrintable
+);
+
 // Single payment detail
 router.get(
   '/:id',

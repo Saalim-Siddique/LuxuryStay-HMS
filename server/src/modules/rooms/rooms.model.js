@@ -3,6 +3,8 @@
 const mongoose = require('mongoose');
 
 const { ROOM_STATUS, HOUSEKEEPING_STATUS } = require('../../config/constants');
+const { normalizeCloudinaryImageUrl } = require('../../utils/imagePolicy');
+const { mediaItemSchema, syncLegacyGalleryFields } = require('../../utils/mediaSchema');
 const RoomType = require('../roomTypes/roomTypes.model');
 
 const roomSchema = new mongoose.Schema(
@@ -54,6 +56,28 @@ const roomSchema = new mongoose.Schema(
       maxlength: 1000,
       default: null,
     },
+    coverImage: {
+      type: String,
+      trim: true,
+      default: null,
+      validate: {
+        validator: (value) => !value || Boolean(normalizeCloudinaryImageUrl(value)),
+        message: 'coverImage must be a valid Cloudinary image URL.',
+      },
+    },
+    images: {
+      type: [String],
+      default: [],
+      validate: {
+        validator: (items) =>
+          Array.isArray(items) && items.every((item) => Boolean(normalizeCloudinaryImageUrl(item))),
+        message: 'Room images must be valid Cloudinary image URLs.',
+      },
+    },
+    media: {
+      type: [mediaItemSchema],
+      default: [],
+    },
     isActive: {
       type: Boolean,
       default: true,
@@ -77,8 +101,9 @@ roomSchema.index({ hotelId: 1, status: 1 });
 roomSchema.index({ hotelId: 1, housekeepingStatus: 1 });
 roomSchema.index({ hotelId: 1, roomTypeId: 1 });
 
-// Guard against allocating a room to a room type from another hotel.
+// Guard against allocating a room to a room type from another hotel and keep media fields synced.
 roomSchema.pre('validate', async function ensureRoomTypeBelongsToHotel() {
+  syncLegacyGalleryFields(this, { coverField: 'coverImage', imagesField: 'images' });
   if (!this.hotelId || !this.roomTypeId) return;
 
   const roomType = await RoomType.findOne({ _id: this.roomTypeId }).select('hotelId').lean();

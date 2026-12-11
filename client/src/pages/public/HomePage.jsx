@@ -1,11 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import toast from 'react-hot-toast';
 import {
   FiArrowRight,
-  FiCheck,
   FiClock,
-  FiCopy,
   FiMail,
   FiMapPin,
   FiPhone,
@@ -19,106 +16,287 @@ import {
   SectionHeading,
   SeoHead,
 } from '../../components/public';
-import useCms from '../../hooks/useCms';
-import { hotelService, roomTypeService } from '../../services';
-import { FALLBACK_HOTEL_IMAGE, applyImageFallback, normalizePublicHotel } from '../../utils/publicHelpers';
+import { EDITORIAL_GALLERY, EXPERIENCES_DATA, PHILOSOPHY_PILLARS } from '../../data/public/experiences';
+import { useBrand } from '../../context/BrandContext';
+import { feedbackService, hotelService, roomTypeService } from '../../services';
+import { normalizePublicHotel } from '../../utils/publicHelpers';
+
+const EXPERIENCE_CARDS = EXPERIENCES_DATA.map((experience) => ({
+  id: experience._id,
+  eyebrow: experience.category,
+  title: experience.title,
+  description: experience.description,
+  image: experience.image,
+  metadata: {
+    amenityFilter: experience.amenityFilter,
+    hotelSlug: experience.hotelSlug,
+  },
+}));
+
+const GALLERY_CARDS = EDITORIAL_GALLERY.map((item) => ({
+  id: item.id,
+  title: item.title,
+  description: item.caption,
+  subtitle: item.location,
+  image: item.image,
+  metadata: {
+    location: item.location,
+    variant: item.variant,
+    hotelSlug: item.hotelSlug,
+  },
+}));
+
+const DESTINATIONS = [
+  {
+    id: 'geneva',
+    name: 'Geneva',
+    country: 'Switzerland',
+    description: 'Lakeside calm, grand promenades, and considered city stays.',
+    image: '/images/public/hotel-geneva-meridian.jpg',
+  },
+  {
+    id: 'kyoto',
+    name: 'Kyoto',
+    country: 'Japan',
+    description: 'Quiet gardens, cedar interiors, and a slower rhythm.',
+    image: '/images/public/hotel-kyoto-kaze.jpg',
+  },
+  {
+    id: 'amalfi',
+    name: 'Amalfi Coast',
+    country: 'Italy',
+    description: 'Sunlit terraces and coastal villages above the sea.',
+    image: '/images/public/hotel-amalfi-belvedere.jpg',
+    searchLocation: 'Ravello',
+  },
+  {
+    id: 'alula',
+    name: 'AlUla',
+    country: 'Saudi Arabia',
+    description: 'Desert horizons, sandstone canyons, and quiet nights.',
+    image: '/images/public/hotel-alula-rimal.jpg',
+  },
+  {
+    id: 'menorca',
+    name: 'Menorca',
+    country: 'Spain',
+    description: 'A slower island escape with sheltered coves and sea air.',
+    image: '/images/public/hotel-menorca-brisa.jpg',
+  },
+  {
+    id: 'milan',
+    name: 'Milan',
+    country: 'Italy',
+    description: 'Design, culture, and thoughtful city-centre hospitality.',
+    image: '/images/public/hotel-milan-aurelia.jpg',
+  },
+  {
+    id: 'new-york',
+    name: 'New York',
+    country: 'United States',
+    description: 'A welcoming city retreat close to the energy of Manhattan.',
+    image: '/images/public/hotel-ny-pemberton.jpg',
+  },
+  {
+    id: 'paris',
+    name: 'Paris',
+    country: 'France',
+    description: 'Historic avenues, intimate salons, and enduring style.',
+    image: '/images/public/hotel-paris-lumiere.jpg',
+  },
+  {
+    id: 'zermatt',
+    name: 'Zermatt',
+    country: 'Switzerland',
+    description: 'Alpine air, mountain views, and restorative days outdoors.',
+    image: '/images/public/hotel-zermatt-valmont.jpg',
+  },
+];
+
+const HOMEPAGE_SECTIONS = [
+  { id: 'hero', type: 'hero' },
+  {
+    id: 'featured-hotels',
+    type: 'featured_hotels',
+    anchorId: 'featured-hotels',
+    eyebrow: 'Featured Hotels',
+    title: 'Places Built for Comfort and Calm',
+    description: 'Explore our featured hotels with live property details and direct booking.',
+    ctaLabel: 'View All Hotels',
+    ctaTo: '/hotels',
+  },
+  {
+    id: 'about',
+    type: 'about_philosophy',
+    anchorId: 'about',
+    eyebrow: 'About LuxuryStay',
+    title: 'Warm Hospitality Designed Around Your Comfort',
+    description:
+      'We believe a great hotel stay comes down to peaceful rooms, honest local food, and helpful staff who take care of the details.',
+    body:
+      'Each LuxuryStay hotel reflects its city and surroundings—whether a lakeside townhouse in Geneva, a garden stay in Kyoto, or a sunlit coastal retreat in Italy.',
+    ctaLabel: 'Browse All Hotels',
+    ctaTo: '/hotels',
+    secondaryCtaLabel: 'Book a Room',
+    secondaryCtaTo: '/booking',
+    pillars: PHILOSOPHY_PILLARS,
+  },
+  {
+    id: 'destinations',
+    type: 'destinations',
+    anchorId: 'destinations',
+    eyebrow: 'Explore the Collection',
+    title: 'Find Your Place in the World',
+    description: 'A considered collection of stays shaped by the character of each destination.',
+    cards: DESTINATIONS,
+  },
+  {
+    id: 'experiences',
+    type: 'experiences',
+    anchorId: 'experiences',
+    eyebrow: 'Guest Experiences',
+    title: 'Memorable Moments at Every Destination',
+    description:
+      'Guided local outings, wellness sessions, and private dining experiences arranged for our guests.',
+    ctaLabel: 'Browse by Experience',
+    ctaTo: '/hotels',
+    cards: EXPERIENCE_CARDS,
+  },
+  {
+    id: 'promotional-banner',
+    type: 'promotional_banner',
+    anchorId: 'promotions',
+    eyebrow: 'Direct Booking Advantage',
+    title: 'Book Direct for Flexible Check-In & Best Available Rates',
+    description:
+      'Reserve directly on our website for instant room confirmation, clear pricing with no hidden fees, and 24-hour guest support.',
+    badgeText: 'Direct Rate Guarantee',
+    ctaLabel: 'Reserve Your Stay',
+    ctaTo: '/booking',
+  },
+  {
+    id: 'testimonials',
+    type: 'guest_reviews',
+    anchorId: 'testimonials',
+    eyebrow: 'Guest Stories',
+    title: 'Guest Reviews',
+    description: 'Read approved feedback from guests who have stayed with us.',
+  },
+  {
+    id: 'editorial-gallery',
+    type: 'editorial_gallery',
+    anchorId: 'gallery',
+    eyebrow: 'Property Stories',
+    title: 'Inside Our Hotels Around the World',
+    description: 'Select a story to learn more about the featured destination.',
+    cards: GALLERY_CARDS,
+  },
+  {
+    id: 'contact',
+    type: 'contact',
+    anchorId: 'contact',
+    eyebrow: 'Contact & Reservations',
+    title: 'Need Help Planning Your Stay?',
+    description:
+      'Our reservations team is available 24 hours a day to help you pick a hotel, arrange airport transfers, or answer questions.',
+    address: 'Quai du Mont-Blanc 28, 1201 Geneva, Switzerland',
+    phone: '+41 22 555 0100',
+    email: 'concierge@luxurystay.com',
+    hours: 'Open 24 hours daily · Worldwide Guest Support',
+    ctaLabel: 'Book Online',
+    ctaTo: '/booking',
+    secondaryCtaLabel: 'Browse Hotels',
+    secondaryCtaTo: '/hotels',
+  },
+];
 
 /**
- * HomePage – Fully CMS-driven public landing page with ordered, toggleable sections and fallbacks.
+ * HomePage – Static editorial content with live hotel and guest review data.
  */
 const HomePage = () => {
-  const { siteConfig, contentByType } = useCms();
-  const [liveHotels, setLiveHotels] = useState([]);
-  const [totalHotelsCount, setTotalHotelsCount] = useState(0);
+  const { brand, supportAddressText } = useBrand();
+  const brandName = brand?.brandName || 'LuxuryStay';
+  const [featuredHotels, setFeaturedHotels] = useState([]);
+  const [visibleHotelCount, setVisibleHotelCount] = useState(12);
   const [loadingHotels, setLoadingHotels] = useState(true);
   const [hotelsError, setHotelsError] = useState('');
+  const [hotelRetry, setHotelRetry] = useState(0);
+  const [reviews, setReviews] = useState([]);
+  const [loadingReviews, setLoadingReviews] = useState(true);
+  const [reviewsError, setReviewsError] = useState('');
   const [selectedGalleryItem, setSelectedGalleryItem] = useState(null);
-  const [reloadTick, setReloadTick] = useState(0);
-
-  const orderedHotels = useMemo(() => {
-    const copy = [...liveHotels];
-    copy.sort(
-      (a, b) =>
-        Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured)) ||
-        Number(a.displayOrder || 0) - Number(b.displayOrder || 0) ||
-        Number(b.starRating || 0) - Number(a.starRating || 0)
-    );
-    return copy;
-  }, [liveHotels]);
-
-  const resolveLiveHotelForSlug = (slug) =>
-    liveHotels.find((hotel) => hotel.slug === slug) || orderedHotels[0] || null;
+  const [reviewRetry, setReviewRetry] = useState(0);
 
   useEffect(() => {
     let active = true;
-    const loadFeatured = async () => {
+
+    const loadHotels = async () => {
       setLoadingHotels(true);
       setHotelsError('');
       try {
-        const [hotelsRes, roomTypesRes] = await Promise.all([
-          hotelService.getPublic({ limit: 24, sort: 'displayOrder' }),
-          roomTypeService.getPublic({ limit: 100 }),
+        const [hotelsResult, roomTypesResult] = await Promise.all([
+          hotelService.getAllPublic(),
+          roomTypeService.getAllPublic(),
         ]);
         if (!active) return;
-        const normalized = (hotelsRes.items || []).map((hotel) =>
-          normalizePublicHotel(hotel, roomTypesRes.items || [])
-        );
-        setLiveHotels(normalized);
-        setTotalHotelsCount(hotelsRes.meta?.totalCount ?? normalized.length);
+
+        const roomTypeList = roomTypesResult.items || [];
+        const featured = (hotelsResult.items || [])
+          .sort(
+            (a, b) =>
+              Number(a.displayOrder || 0) - Number(b.displayOrder || 0) ||
+              Number(b.starRating || 0) - Number(a.starRating || 0) ||
+              String(a.name || '').localeCompare(String(b.name || ''))
+          )
+          .map((hotel) => normalizePublicHotel(hotel, roomTypeList));
+
+        setFeaturedHotels(featured);
+        setVisibleHotelCount(12);
       } catch (err) {
         if (!active) return;
-        setHotelsError(err?.message || 'Unable to load hotels.');
+        setHotelsError(err?.message || 'Unable to load featured hotels.');
       } finally {
         if (active) setLoadingHotels(false);
       }
     };
 
-    loadFeatured();
+    loadHotels();
     return () => {
       active = false;
     };
-  }, [reloadTick]);
+  }, [hotelRetry]);
 
-  const handleCopyCode = async (code) => {
-    try {
-      await navigator.clipboard.writeText(code);
-      toast.success(`Offer code ${code} copied to clipboard`);
-    } catch {
-      toast.success(`Use code ${code} during booking`);
-    }
-  };
+  useEffect(() => {
+    let active = true;
+    const loadReviews = async (showLoading = false) => {
+      if (showLoading) setLoadingReviews(true);
+      try {
+        const result = await feedbackService.getPublicLatest({ limit: 3 });
+        if (!active) return;
+        setReviews(result.items || []);
+        setReviewsError('');
+      } catch (err) {
+        if (!active) return;
+        setReviewsError(err?.message || 'Unable to load guest reviews.');
+      } finally {
+        if (active && showLoading) setLoadingReviews(false);
+      }
+    };
 
-  const homeSeo = siteConfig?.seo?.pages?.home || {};
-  const orderedSections = useMemo(
-    () =>
-      (siteConfig?.sections || [])
-        .filter((sec) => sec.isVisible !== false)
-        .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0)),
-    [siteConfig?.sections]
-  );
-
-  const experiences = contentByType?.experience || [];
-  const facilities = contentByType?.facility || [];
-  const offers = contentByType?.offer || [];
-  const testimonials = contentByType?.testimonial || [];
-  const banners = contentByType?.banner || [];
-  const galleryPlates = contentByType?.gallery_plate || [];
+    loadReviews(true);
+    const refreshTimer = window.setInterval(() => loadReviews(), 60_000);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+    };
+  }, [reviewRetry]);
 
   const renderSection = (sec) => {
     switch (sec.type) {
       case 'hero':
-        return (
-          <HeroSection
-            key={sec.id}
-            section={sec}
-            featuredHotel={orderedHotels[0] || null}
-            totalHotelsCount={totalHotelsCount}
-          />
-        );
+        return <HeroSection key={sec.id} />;
 
-      case 'featured_hotels': {
-        const maxCount = Number(sec.maxItems || 3);
-        const featuredHotels = orderedHotels.slice(0, maxCount);
+      case 'featured_hotels':
         return (
           <section
             key={sec.id}
@@ -135,7 +313,6 @@ const HomePage = () => {
                   <Link to={sec.ctaTo || '/hotels'} className="ls-btn ls-btn--outline ls-btn--md">
                     <span>
                       {sec.ctaLabel || 'View All Hotels'}
-                      {totalHotelsCount > 0 ? ` (${totalHotelsCount})` : ''}
                     </span>
                     <FiArrowRight size={15} aria-hidden="true" />
                   </Link>
@@ -143,29 +320,43 @@ const HomePage = () => {
               />
 
               {loadingHotels ? (
-                <LoadingSpinner size="md" showLabel label="Loading hotels…" />
+                <LoadingSpinner size="md" showLabel label="Loading featured hotels…" />
               ) : hotelsError ? (
-                <ErrorState message={hotelsError} onRetry={() => setReloadTick((t) => t + 1)} />
+                <ErrorState
+                  message={hotelsError}
+                  onRetry={() => setHotelRetry((current) => current + 1)}
+                />
               ) : featuredHotels.length === 0 ? (
                 <EmptyState
-                  title={sec.emptyTitle || 'No active hotels available right now'}
-                  description={sec.emptyDescription || 'Hotels added by the administrator will appear here.'}
+                  title="No featured hotels are available"
+                  description="Please explore the full collection or check back soon."
                 />
               ) : (
-                <div className="row g-4" id="featured-hotels-heading">
-                  {featuredHotels.map((hotel) => (
-                    <div key={hotel._id || hotel.id} className="col-md-6 col-lg-4">
-                      <HotelCard hotel={hotel} />
+                <>
+                  <div className="row g-4" id="featured-hotels-heading">
+                    {featuredHotels.slice(0, visibleHotelCount).map((hotel) => (
+                      <div key={hotel._id || hotel.id} className="col-md-6 col-lg-4">
+                        <HotelCard hotel={hotel} />
+                      </div>
+                    ))}
+                  </div>
+                  {featuredHotels.length > visibleHotelCount && (
+                    <div className="d-flex justify-content-center mt-5">
+                      <Button
+                        variant="outline"
+                        size="md"
+                        onClick={() => setVisibleHotelCount((prev) => prev + 12)}
+                      >
+                        Show More Hotels ({featuredHotels.length - visibleHotelCount} remaining)
+                      </Button>
                     </div>
-                  ))}
-                </div>
+                  )}
+                </>
               )}
             </div>
           </section>
         );
-      }
-
-      case 'about_philosophy':
+      case 'about_philosophy': {
         return (
           <section
             key={sec.id}
@@ -174,28 +365,20 @@ const HomePage = () => {
             aria-labelledby="philosophy-heading"
           >
             <div className="ls-public-container">
-              <div className="row g-5 align-items-center">
-                <div className="col-lg-5">
-                  <div className="ls-public-philosophy-frame">
-                    <img
-                      src={sec.image || '/images/public/editorial-lobby-salon.jpg'}
-                      alt={sec.imageAlt || sec.title || 'LuxuryStay guest lounge'}
-                      onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                    />
-                  </div>
-                  {sec.imageCaption && (
-                    <p
-                      className="text-slate mt-3 mb-0"
-                      style={{ fontSize: 'var(--text-xs)', letterSpacing: '0.04em' }}
-                    >
-                      {sec.imageCaption}
-                    </p>
-                  )}
+              <div className="row g-5 align-items-stretch">
+                <div className="col-12 col-lg-5 d-flex">
+                  <img
+                    className="w-100 d-block"
+                    src="/images/public/editorial-lobby-salon.jpg"
+                    alt="A warm, light-filled hotel lounge with elegant seating"
+                    loading="lazy"
+                    decoding="async"
+                    style={{ minHeight: '280px', height: '100%', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }}
+                  />
                 </div>
-
-                <div className="col-lg-7">
+                <div className="col-12 col-lg-7">
                   <SectionHeading
-                    eyebrow={sec.eyebrow || 'About Us'}
+                    eyebrow={`About ${brandName}`}
                     title={sec.title || 'Warm Hospitality Designed Around Your Comfort'}
                     description={sec.description}
                     className="mb-4"
@@ -207,7 +390,7 @@ const HomePage = () => {
                       className="text-slate mb-4"
                       style={{ fontSize: 'var(--text-base)', lineHeight: 'var(--leading-relaxed)', maxWidth: '62ch' }}
                     >
-                      {sec.body}
+                      {`Each ${brandName} hotel reflects its city and surroundings—thoughtful interiors, restful rooms, and attentive local hospitality.`}
                     </p>
                   )}
 
@@ -253,65 +436,50 @@ const HomePage = () => {
             </div>
           </section>
         );
+      }
 
-      case 'facilities': {
-        const list = facilities.slice(0, Number(sec.maxItems || 4));
-        if (list.length === 0) return null;
+      case 'destinations':
         return (
           <section
             key={sec.id}
-            id={sec.anchorId || 'facilities'}
-            className="ls-public-section ls-public-section--ivory"
-            aria-labelledby="facilities-heading"
+            id={sec.anchorId}
+            className="ls-public-section ls-public-section--white"
+            aria-labelledby="destinations-heading"
           >
             <div className="ls-public-container">
               <SectionHeading
-                eyebrow={sec.eyebrow || 'Facilities & Dining'}
-                title={sec.title || 'Restaurants, Spa, Gym & Guest Spaces'}
+                eyebrow={sec.eyebrow}
+                title={sec.title}
                 description={sec.description}
-                action={
-                  sec.ctaLabel && (
-                    <Link to={sec.ctaTo || '/hotels'} className="ls-btn ls-btn--outline ls-btn--md">
-                      <span>{sec.ctaLabel}</span>
-                      <FiArrowRight size={15} aria-hidden="true" />
-                    </Link>
-                  )
-                }
               />
-
-              <div className="row g-4" id="facilities-heading">
-                {list.map((fac) => (
-                  <div key={fac.id || fac._id} className="col-sm-6 col-lg-3">
-                    <article className="bg-white border h-100 d-flex flex-column" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
-                      {fac.primaryImage?.url && (
-                        <div style={{ aspectRatio: '16 / 10', overflow: 'hidden' }}>
-                          <img
-                            src={fac.primaryImage.url}
-                            alt={fac.primaryImage.alt || fac.title}
-                            onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                          />
-                        </div>
-                      )}
-                      <div className="p-4 d-flex flex-column flex-grow-1">
-                        {fac.eyebrow && <span className="ls-eyebrow mb-1">{fac.eyebrow}</span>}
-                        <h3 className="font-display mb-1" style={{ fontSize: '1.25rem', color: 'var(--color-navy)' }}>
-                          {fac.title}
+              <div className="row g-4" id="destinations-heading">
+                {sec.cards.map((destination) => (
+                  <div key={destination.id} className="col-md-4">
+                    <article className="h-100 bg-white border" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
+                      <div style={{ aspectRatio: '4 / 3', overflow: 'hidden' }}>
+                        <img
+                          src={destination.image}
+                          alt={`${destination.name}, ${destination.country}`}
+                          loading="lazy"
+                          decoding="async"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                        />
+                      </div>
+                      <div className="p-4">
+                        <span className="ls-eyebrow">{destination.country}</span>
+                        <h3 className="font-display mt-1 mb-2" style={{ fontSize: '1.45rem', color: 'var(--color-navy)' }}>
+                          {destination.name}
                         </h3>
-                        {fac.subtitle && (
-                          <p className="fw-medium mb-2" style={{ fontSize: 'var(--text-xs)', color: 'var(--text-accent)' }}>
-                            {fac.subtitle}
-                          </p>
-                        )}
-                        <p className="text-slate mb-3" style={{ fontSize: 'var(--text-sm)', lineHeight: 'var(--leading-relaxed)' }}>
-                          {fac.description}
+                        <p className="text-slate mb-3" style={{ fontSize: 'var(--text-sm)' }}>
+                          {destination.description}
                         </p>
-                        {(fac.metadata?.hours || fac.metadata?.location) && (
-                          <div className="mt-auto pt-2 border-top text-slate" style={{ borderColor: 'var(--border-subtle)', fontSize: 'var(--text-xs)' }}>
-                            {fac.metadata?.hours && <div>Hours: {fac.metadata.hours}</div>}
-                            {fac.metadata?.location && <div>Location: {fac.metadata.location}</div>}
-                          </div>
-                        )}
+                        <Link
+                          to={`/hotels?location=${encodeURIComponent(destination.searchLocation || destination.name)}`}
+                          className="ls-public-exp-card__link"
+                        >
+                          <span>Explore destination</span>
+                          <FiArrowRight size={13} aria-hidden="true" />
+                        </Link>
                       </div>
                     </article>
                   </div>
@@ -320,11 +488,9 @@ const HomePage = () => {
             </div>
           </section>
         );
-      }
 
       case 'experiences': {
-        const list = experiences.slice(0, Number(sec.maxItems || 4));
-        if (list.length === 0) return null;
+        const list = sec.cards || [];
         return (
           <section
             key={sec.id}
@@ -349,10 +515,7 @@ const HomePage = () => {
 
               <div className="row g-4" id="experiences-heading">
                 {list.map((exp) => {
-                  const amenityFilter = exp.metadata?.amenityFilter;
-                  const targetUrl = amenityFilter
-                    ? `/hotels?amenity=${encodeURIComponent(amenityFilter)}`
-                    : exp.metadata?.hotelSlug
+                  const targetUrl = exp.metadata?.hotelSlug
                     ? `/hotels/${exp.metadata.hotelSlug}`
                     : '/hotels';
 
@@ -361,13 +524,13 @@ const HomePage = () => {
                       <article className="ls-public-exp-card">
                         <div className="ls-public-exp-card__media">
                           <img
-                            src={exp.primaryImage?.url || FALLBACK_HOTEL_IMAGE}
-                            alt={exp.primaryImage?.alt || exp.title}
-                            onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
                             className="ls-public-exp-card__img"
+                            src={exp.image}
+                            alt={exp.title}
+                            loading="lazy"
+                            decoding="async"
                           />
                         </div>
-
                         <div className="ls-public-exp-card__body">
                           <span className="ls-public-exp-card__cat">{exp.eyebrow || 'Experience'}</span>
                           <h3 className="ls-public-exp-card__title">{exp.title}</h3>
@@ -388,121 +551,8 @@ const HomePage = () => {
         );
       }
 
-      case 'offers': {
-        const list = offers.slice(0, Number(sec.maxItems || 3));
-        if (list.length === 0) return null;
-        return (
-          <section
-            key={sec.id}
-            id={sec.anchorId || 'offers'}
-            className="ls-public-section ls-public-section--ivory"
-            aria-labelledby="offers-heading"
-          >
-            <div className="ls-public-container">
-              <SectionHeading
-                eyebrow={sec.eyebrow || 'Special Offers'}
-                title={sec.title || 'Seasonal Packages & Direct Savings'}
-                description={sec.description}
-              />
-
-              <div className="row g-4" id="offers-heading">
-                {list.map((offer) => {
-                  const meta = offer.metadata || {};
-                  const code = meta.code || '';
-                  const inclusions = Array.isArray(meta.inclusions) ? meta.inclusions : [];
-                  const targetHotel = resolveLiveHotelForSlug(meta.featuredHotelSlug);
-                  const bookingParams = new URLSearchParams();
-                  if (code) bookingParams.set('offer', code);
-                  if (targetHotel?.slug) bookingParams.set('hotel', targetHotel.slug);
-
-                  return (
-                    <div key={offer.id || offer._id} className="col-lg-4">
-                      <article className="ls-public-offer-card">
-                        {offer.primaryImage?.url && (
-                          <div
-                            className="mb-3 overflow-hidden"
-                            style={{ borderRadius: 'var(--radius-sm)', aspectRatio: '16 / 9' }}
-                          >
-                            <img
-                              src={offer.primaryImage.url}
-                              alt={offer.primaryImage.alt || offer.title}
-                              onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                              style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                            />
-                          </div>
-                        )}
-
-                        <div className="ls-public-offer-card__top">
-                          <span className="ls-eyebrow">{meta.badgeLabel || offer.eyebrow}</span>
-                          {code && (
-                            <button
-                              type="button"
-                              onClick={() => handleCopyCode(code)}
-                              className="ls-public-offer-code d-inline-flex align-items-center gap-1"
-                              title="Copy offer code"
-                              aria-label={`Copy offer code ${code}`}
-                            >
-                              <span>{code}</span>
-                              <FiCopy size={11} aria-hidden="true" />
-                            </button>
-                          )}
-                        </div>
-
-                        <h3 className="font-display mb-1" style={{ fontSize: '1.5rem', color: 'var(--color-navy)' }}>
-                          {offer.title}
-                        </h3>
-                        {offer.subtitle && (
-                          <p className="fw-medium mb-3" style={{ fontSize: 'var(--text-sm)', color: 'var(--text-accent)' }}>
-                            {offer.subtitle}
-                          </p>
-                        )}
-                        <p className="text-slate mb-0" style={{ fontSize: 'var(--text-sm)', lineHeight: 'var(--leading-relaxed)' }}>
-                          {offer.description}
-                        </p>
-
-                        {inclusions.length > 0 && (
-                          <ul className="ls-public-offer-inclusions">
-                            {inclusions.map((inc) => (
-                              <li key={inc}>
-                                <FiCheck size={14} className="text-gold-aa flex-shrink-0" aria-hidden="true" />
-                                <span>{inc}</span>
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-
-                        <div className="mt-auto pt-3 border-top d-flex align-items-center justify-content-between gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
-                          <span className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>
-                            {meta.validThrough ? `Valid through ${meta.validThrough}` : 'Limited-time offer'}
-                          </span>
-                          <Link
-                            to={`/booking${bookingParams.toString() ? `?${bookingParams.toString()}` : ''}`}
-                            className="ls-btn ls-btn--primary ls-btn--sm"
-                          >
-                            <span>{meta.ctaLabel || sec.ctaLabel || 'Reserve Offer'}</span>
-                            <FiArrowRight size={13} aria-hidden="true" />
-                          </Link>
-                        </div>
-                      </article>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          </section>
-        );
-      }
-
       case 'promotional_banner': {
-        const activeBanner = banners[0] || null;
-        const bannerTitle = activeBanner?.title || sec.title;
-        const bannerDesc = activeBanner?.description || sec.description;
-        const bannerEyebrow = activeBanner?.eyebrow || sec.eyebrow;
-        const bannerImage = activeBanner?.primaryImage?.url || sec.image || FALLBACK_HOTEL_IMAGE;
-        const bannerImageAlt = activeBanner?.primaryImage?.alt || sec.imageAlt || bannerTitle;
-        const bannerBadge = activeBanner?.metadata?.badgeText || sec.badgeText;
-        const bannerCtaLabel = activeBanner?.metadata?.ctaLabel || sec.ctaLabel || 'Reserve Your Stay';
-        const bannerCtaTo = activeBanner?.metadata?.ctaTo || sec.ctaTo || '/booking';
+        const bannerTitle = sec.title || 'Book Direct for Flexible Check-In & Best Available Rates';
 
         return (
           <section
@@ -520,36 +570,41 @@ const HomePage = () => {
                   color: '#fff',
                 }}
               >
-                <div className="row g-0 align-items-center">
-                  <div className="col-lg-7 p-4 p-md-5">
-                    {bannerBadge && (
+                <div className="row g-0 align-items-stretch">
+                  <div className="col-lg-5" style={{ minHeight: '240px' }}>
+                    <img
+                      src="/images/public/hotel-ny-pemberton.jpg"
+                      alt="A refined city hotel ready for a direct-booking stay"
+                      loading="lazy"
+                      decoding="async"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+                    />
+                  </div>
+                  <div className="col-12 col-lg-7 p-4 p-md-5">
+                    {sec.badgeText && (
                       <Badge variant="gold" size="sm" className="mb-3">
-                        {bannerBadge}
+                        {sec.badgeText}
                       </Badge>
                     )}
-                    {bannerEyebrow && (
+                    {sec.eyebrow && (
                       <div className="ls-eyebrow mb-2" style={{ color: 'var(--color-gold)' }}>
-                        {bannerEyebrow}
+                        {sec.eyebrow}
                       </div>
                     )}
                     <h2 className="font-display text-white mb-3" style={{ fontSize: 'clamp(1.6rem, 3vw, 2.25rem)' }}>
                       {bannerTitle}
                     </h2>
-                    <p className="mb-4" style={{ color: 'rgba(255,255,255,0.8)', maxWidth: '54ch', lineHeight: 'var(--leading-relaxed)' }}>
-                      {bannerDesc}
-                    </p>
-                    <Link to={bannerCtaTo} className="ls-btn ls-btn--secondary ls-btn--md">
-                      <span>{bannerCtaLabel}</span>
-                      <FiArrowRight size={15} aria-hidden="true" />
-                    </Link>
-                  </div>
-                  <div className="col-lg-5" style={{ minHeight: '260px', height: '100%' }}>
-                    <img
-                      src={bannerImage}
-                      alt={bannerImageAlt}
-                      onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                      style={{ width: '100%', height: '100%', minHeight: '260px', objectFit: 'cover', display: 'block' }}
-                    />
+                    {sec.description && (
+                      <p className="mb-4" style={{ color: 'rgba(255,255,255,0.8)', maxWidth: '54ch', lineHeight: 'var(--leading-relaxed)' }}>
+                        {sec.description}
+                      </p>
+                    )}
+                    {sec.ctaLabel && (
+                      <Link to={sec.ctaTo || '/booking'} className="ls-btn ls-btn--secondary ls-btn--md">
+                        <span>{sec.ctaLabel}</span>
+                        <FiArrowRight size={15} aria-hidden="true" />
+                      </Link>
+                    )}
                   </div>
                 </div>
               </div>
@@ -558,9 +613,7 @@ const HomePage = () => {
         );
       }
 
-      case 'testimonials': {
-        const list = testimonials.slice(0, Number(sec.maxItems || 3));
-        if (list.length === 0) return null;
+      case 'guest_reviews': {
         return (
           <section
             key={sec.id}
@@ -571,52 +624,66 @@ const HomePage = () => {
             <div className="ls-public-container">
               <SectionHeading
                 eyebrow={sec.eyebrow || 'Guest Stories'}
-                title={sec.title || 'What Our Guests Say'}
+                title={sec.title || 'Guest Reviews'}
                 description={sec.description}
               />
 
-              <div className="row g-4" id="testimonials-heading">
-                {list.map((t) => {
-                  const meta = t.metadata || {};
-                  const rating = Number(meta.rating || 5);
-                  return (
-                    <div key={t.id || t._id} className="col-lg-4">
-                      <article
-                        className="bg-white border p-4 h-100 d-flex flex-column"
-                        style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}
-                      >
-                        <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
-                          <span className="ls-eyebrow">{t.eyebrow || 'Verified Stay'}</span>
-                          <span className="d-inline-flex align-items-center gap-1 text-gold-aa fw-semibold" style={{ fontSize: 'var(--text-xs)' }}>
-                            <FiStar size={12} aria-hidden="true" />
-                            <span>{rating} / 5</span>
-                          </span>
-                        </div>
-                        <h3 className="font-display mb-2" style={{ fontSize: '1.25rem', color: 'var(--color-navy)' }}>
-                          {t.title}
-                        </h3>
-                        <p className="text-slate mb-4" style={{ fontSize: 'var(--text-sm)', lineHeight: 'var(--leading-relaxed)' }}>
-                          “{t.description}”
-                        </p>
-                        <div className="mt-auto pt-3 border-top" style={{ borderColor: 'var(--border-subtle)', fontSize: 'var(--text-xs)' }}>
-                          <strong className="text-navy d-block">{meta.authorName || 'Guest'}</strong>
-                          <span className="text-slate">
-                            {[meta.authorOrigin, t.subtitle].filter(Boolean).join(' · ')}
-                          </span>
-                        </div>
-                      </article>
-                    </div>
-                  );
-                })}
-              </div>
+              {loadingReviews ? (
+                <LoadingSpinner size="md" showLabel label="Loading guest reviews…" />
+              ) : reviewsError ? (
+                <ErrorState
+                  message={reviewsError}
+                  onRetry={() => setReviewRetry((current) => current + 1)}
+                />
+              ) : reviews.length === 0 ? (
+                <EmptyState
+                  title="No published reviews yet"
+                  description="Approved guest reviews will appear here."
+                />
+              ) : (
+                <div className="row g-4" id="testimonials-heading">
+                  {reviews.map((review) => {
+                    const rating = Number(review.overallRating);
+                    return (
+                      <div key={review.id || review._id} className="col-lg-4">
+                        <article
+                          className="bg-white border p-4 h-100 d-flex flex-column"
+                          style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}
+                        >
+                          <div className="d-flex align-items-center justify-content-between gap-2 mb-3">
+                            <span className="ls-eyebrow">
+                              {review.isVerified ? 'Verified Stay' : 'Guest Review'}
+                            </span>
+                            <span className="d-inline-flex align-items-center gap-1 text-gold-aa fw-semibold" style={{ fontSize: 'var(--text-xs)' }}>
+                              <FiStar size={12} aria-hidden="true" />
+                              <span>{rating} / 5</span>
+                            </span>
+                          </div>
+                          {review.title && (
+                            <h3 className="font-display mb-2" style={{ fontSize: '1.25rem', color: 'var(--color-navy)' }}>
+                              {review.title}
+                            </h3>
+                          )}
+                          <p className="text-slate mb-4" style={{ fontSize: 'var(--text-sm)', lineHeight: 'var(--leading-relaxed)' }}>
+                            {review.comment}
+                          </p>
+                          <div className="mt-auto pt-3 border-top" style={{ borderColor: 'var(--border-subtle)', fontSize: 'var(--text-xs)' }}>
+                            <strong className="text-navy d-block">{review.guestDisplayName || 'Guest'}</strong>
+                            <span className="text-slate">{review.hotel?.name || ''}</span>
+                          </div>
+                        </article>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </section>
         );
       }
 
       case 'editorial_gallery': {
-        const list = galleryPlates.slice(0, Number(sec.maxItems || 4));
-        if (list.length === 0) return null;
+        const list = sec.cards || [];
         return (
           <section
             key={sec.id}
@@ -636,7 +703,6 @@ const HomePage = () => {
                   const meta = item.metadata || {};
                   const variant = meta.variant || 'standard';
                   const location = meta.location || item.subtitle || item.eyebrow || '';
-                  const imgUrl = item.primaryImage?.url || FALLBACK_HOTEL_IMAGE;
 
                   const tileClass = [
                     'ls-public-editorial-tile',
@@ -656,16 +722,16 @@ const HomePage = () => {
                           title: item.title,
                           location,
                           caption: item.description,
-                          image: imgUrl,
                           hotelSlug: meta.hotelSlug,
                         })
                       }
                       aria-label={`Inspect ${item.title}${location ? ` (${location})` : ''}`}
                     >
                       <img
-                        src={imgUrl}
-                        alt={item.primaryImage?.alt || `${item.title} — ${location}`}
-                        onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
+                        src={item.image}
+                        alt={item.title}
+                        loading="lazy"
+                        decoding="async"
                       />
                       <div className="ls-public-editorial-tile__caption">
                         <span className="ls-public-editorial-tile__loc">{location}</span>
@@ -680,7 +746,14 @@ const HomePage = () => {
         );
       }
 
-      case 'contact':
+      case 'contact': {
+        const contactAddress =
+          supportAddressText || (!brand?.isConfigured ? sec.address || '' : '');
+        const contactPhone =
+          brand?.supportPhone || (!brand?.isConfigured ? sec.phone || '' : '');
+        const contactEmail =
+          brand?.supportEmail || (!brand?.isConfigured ? sec.email || '' : '');
+
         return (
           <section
             key={sec.id}
@@ -690,7 +763,17 @@ const HomePage = () => {
           >
             <div className="ls-public-container">
               <div className="row g-5 align-items-center">
-                <div className="col-lg-6">
+                <div className="col-12 col-lg-5">
+                  <img
+                    className="w-100 h-100"
+                    src="/images/public/hotel-paris-lumiere.jpg"
+                    alt={`Reception entrance at ${brandName}`}
+                    loading="lazy"
+                    decoding="async"
+                    style={{ minHeight: '260px', maxHeight: '460px', objectFit: 'cover', borderRadius: 'var(--radius-sm)' }}
+                  />
+                </div>
+                <div className="col-12 col-lg-7">
                   <SectionHeading
                     eyebrow={sec.eyebrow || 'Contact & Reservations'}
                     title={sec.title || 'Need Help Planning Your Stay?'}
@@ -699,33 +782,33 @@ const HomePage = () => {
                   />
 
                   <div className="d-flex flex-column gap-3 mb-4" style={{ fontSize: 'var(--text-sm)' }}>
-                    {sec.address && (
+                    {contactAddress && (
                       <div className="d-flex align-items-start gap-3">
                         <FiMapPin size={18} className="text-gold-aa flex-shrink-0 mt-1" aria-hidden="true" />
                         <div>
                           <div className="fw-semibold text-navy">Head Office</div>
-                          <div className="text-slate">{sec.address}</div>
+                          <div className="text-slate">{contactAddress}</div>
                         </div>
                       </div>
                     )}
-                    {sec.phone && (
+                    {contactPhone && (
                       <div className="d-flex align-items-start gap-3">
                         <FiPhone size={18} className="text-gold-aa flex-shrink-0 mt-1" aria-hidden="true" />
                         <div>
                           <div className="fw-semibold text-navy">Telephone</div>
-                          <a href={`tel:${sec.phone.replace(/\s+/g, '')}`} className="text-slate text-decoration-none">
-                            {sec.phone}
+                          <a href={`tel:${contactPhone.replace(/\s+/g, '')}`} className="text-slate text-decoration-none">
+                            {contactPhone}
                           </a>
                         </div>
                       </div>
                     )}
-                    {sec.email && (
+                    {contactEmail && (
                       <div className="d-flex align-items-start gap-3">
                         <FiMail size={18} className="text-gold-aa flex-shrink-0 mt-1" aria-hidden="true" />
                         <div>
                           <div className="fw-semibold text-navy">Email</div>
-                          <a href={`mailto:${sec.email}`} className="text-slate text-decoration-none">
-                            {sec.email}
+                          <a href={`mailto:${contactEmail}`} className="text-slate text-decoration-none">
+                            {contactEmail}
                           </a>
                         </div>
                       </div>
@@ -756,20 +839,11 @@ const HomePage = () => {
                   </div>
                 </div>
 
-                <div className="col-lg-6">
-                  <div className="overflow-hidden border" style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)', aspectRatio: '16 / 10' }}>
-                    <img
-                      src={sec.image || '/images/public/hotel-geneva-meridian.jpg'}
-                      alt={sec.imageAlt || 'LuxuryStay reservations support'}
-                      onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                      style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                    />
-                  </div>
-                </div>
               </div>
             </div>
           </section>
         );
+      }
 
       default:
         return null;
@@ -779,12 +853,11 @@ const HomePage = () => {
   return (
     <PublicLayout>
       <SeoHead
-        title={homeSeo.title}
-        description={homeSeo.description}
-        ogImage={siteConfig?.seo?.ogImage}
+        title={`${brandName} — Hotels & Resorts`}
+        description="Discover welcoming hotels, spacious suites, dining, spa wellness, and easy online room reservations."
       />
 
-      {orderedSections.map(renderSection)}
+      {HOMEPAGE_SECTIONS.map(renderSection)}
 
       <Modal
         isOpen={Boolean(selectedGalleryItem)}
@@ -799,19 +872,16 @@ const HomePage = () => {
                 Close
               </Button>
               <Link
-                to={(() => {
-                  const exactMatch = liveHotels.find(
-                    (hotel) => hotel.slug === selectedGalleryItem.hotelSlug
-                  );
-                  return exactMatch ? `/hotels/${exactMatch.slug}` : '/hotels';
-                })()}
+                to={
+                  selectedGalleryItem.hotelSlug
+                    ? `/hotels/${selectedGalleryItem.hotelSlug}`
+                    : '/hotels'
+                }
                 className="ls-btn ls-btn--primary ls-btn--sm"
                 onClick={() => setSelectedGalleryItem(null)}
               >
                 <span>
-                  {liveHotels.some((hotel) => hotel.slug === selectedGalleryItem.hotelSlug)
-                    ? 'Explore Property'
-                    : 'Explore Hotels'}
+                  {selectedGalleryItem.hotelSlug ? 'Explore Property' : 'Explore Hotels'}
                 </span>
                 <FiArrowRight size={14} aria-hidden="true" />
               </Link>
@@ -821,17 +891,6 @@ const HomePage = () => {
       >
         {selectedGalleryItem && (
           <div>
-            <div
-              className="overflow-hidden mb-3"
-              style={{ borderRadius: 'var(--radius-sm)', aspectRatio: '16 / 10' }}
-            >
-              <img
-                src={selectedGalleryItem.image}
-                alt={selectedGalleryItem.title}
-                onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-              />
-            </div>
             <p className="text-slate mb-0" style={{ fontSize: 'var(--text-sm)', lineHeight: 'var(--leading-relaxed)' }}>
               {selectedGalleryItem.caption}
             </p>

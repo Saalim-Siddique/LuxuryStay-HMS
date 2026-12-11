@@ -1,16 +1,16 @@
 import api, { unwrapPaginated } from './api';
 
 const notificationService = {
-  getMyNotifications: async (params = {}) => {
-    const { data } = await api.get('/notifications', { params });
+  getMyNotifications: async (params = {}, options = {}) => {
+    const { data } = await api.get('/notifications', { params, ...options });
     const unwrapped = unwrapPaginated(data, 'notifications');
     return {
       ...unwrapped,
       unreadCount: data?.data?.unreadCount ?? 0,
     };
   },
-  getUnreadCount: async (params = {}) => {
-    const { data } = await api.get('/notifications/unread-count', { params });
+  getUnreadCount: async (params = {}, options = {}) => {
+    const { data } = await api.get('/notifications/unread-count', { params, ...options });
     return data?.data?.unreadCount ?? 0;
   },
   getOne: async (id) => {

@@ -1,27 +1,11 @@
 'use strict';
 
-const crypto = require('crypto');
-const mongoose = require('mongoose');
 const CmsSiteConfig = require('./cmsSiteConfig.model');
-const CmsContentItem = require('./cmsContentItem.model');
 const Hotel = require('../hotels/hotels.model');
 const RoomType = require('../roomTypes/roomTypes.model');
 const logger = require('../../utils/logger');
 const { CMS_SCOPE, CMS_STATUS } = require('../../config/constants');
-const {
-  buildDefaultGlobalSiteConfig,
-  buildDefaultGlobalContentItems,
-} = require('./cms.defaults');
-
-// Stable IDs make independent serverless instances converge on the same upsert.
-const getStableSeedId = (identity) =>
-  new mongoose.Types.ObjectId(
-    crypto
-      .createHash('sha256')
-      .update(`luxurystay-cms-seed:${identity}`)
-      .digest('hex')
-      .slice(0, 24)
-  );
+const { buildDefaultGlobalSiteConfig } = require('./cms.defaults');
 
 const createSeedInsert = async (Model, fields) => {
   const document = new Model(fields);
@@ -78,48 +62,6 @@ const seedDefaultCms = async () => {
         insert
       );
       if (created) logger.info('✅ Initial global CMS site configuration seeded.');
-    }
-
-    const existingGlobalItems = await CmsContentItem.countDocuments({
-      scope: CMS_SCOPE.GLOBAL,
-    });
-    const items = buildDefaultGlobalContentItems().map((item) => ({
-      ...item,
-      _id: getStableSeedId(`global-content:${item.type}:${item.slug}`),
-      publishedAt: item.status === CMS_STATUS.PUBLISHED ? new Date() : null,
-    }));
-    const hasExistingDefault = existingGlobalItems > 0
-      ? await CmsContentItem.exists({
-          scope: CMS_SCOPE.GLOBAL,
-          hotelId: null,
-          $or: items.map(({ type, slug }) => ({ type, slug })),
-        })
-      : false;
-
-    if (existingGlobalItems === 0 || hasExistingDefault) {
-      let seededCount = 0;
-      for (const item of items) {
-        const identityFilter = {
-          scope: CMS_SCOPE.GLOBAL,
-          hotelId: null,
-          type: item.type,
-          slug: item.slug,
-        };
-        if (await CmsContentItem.exists(identityFilter)) continue;
-
-        const insert = await createSeedInsert(CmsContentItem, item);
-        const created = await upsertSeedDocument(
-          CmsContentItem,
-          { _id: item._id },
-          identityFilter,
-          insert
-        );
-        if (created) seededCount += 1;
-      }
-
-      if (seededCount > 0) {
-        logger.info(`✅ Seeded ${seededCount} default global CMS content items.`);
-      }
     }
 
     // Ensure existing room types have slug and structured media initialized

@@ -1,8 +1,332 @@
 import { useEffect, useState } from 'react';
+import Badge from '../../components/common/Badge';
 import Button from '../../components/common/Button';
 import Card from '../../components/common/Card';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import ErrorState from '../../components/common/ErrorState';
+import Input from '../../components/forms/Input';
+import ImageUploadField from '../../components/forms/ImageUploadField';
+
+const PasswordChangeCard = ({ onChangePassword }) => {
+  const [pwValues, setPwValues] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [pwError, setPwError] = useState('');
+  const [pwBusy, setPwBusy] = useState(false);
+
+  const submitPassword = async (event) => {
+    event.preventDefault();
+    setPwError('');
+    if (!pwValues.currentPassword || !pwValues.newPassword) {
+      setPwError('Enter your current password and a new password.');
+      return;
+    }
+    if (
+      pwValues.newPassword.length < 8 ||
+      !/[A-Za-z]/.test(pwValues.newPassword) ||
+      !/\d/.test(pwValues.newPassword)
+    ) {
+      setPwError('New password must be at least 8 characters and include a letter and a number.');
+      return;
+    }
+    if (pwValues.newPassword !== pwValues.confirmPassword) {
+      setPwError('New password and confirmation do not match.');
+      return;
+    }
+
+    setPwBusy(true);
+    try {
+      await onChangePassword(pwValues.currentPassword, pwValues.newPassword);
+    } catch (err) {
+      setPwError(err?.message || 'Unable to update password.');
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  return (
+    <Card
+      title="Security & password"
+      subtitle="Changing your password revokes all active sessions and asks you to sign in again."
+    >
+      <form className="portal-settings-form" onSubmit={submitPassword}>
+        <Input
+          label="Current password"
+          type="password"
+          placeholder="Enter your current password"
+          autoComplete="current-password"
+          value={pwValues.currentPassword}
+          onChange={(e) => setPwValues((v) => ({ ...v, currentPassword: e.target.value }))}
+          required
+        />
+        <Input
+          label="New password"
+          type="password"
+          placeholder="Enter your new password"
+          autoComplete="new-password"
+          value={pwValues.newPassword}
+          onChange={(e) => setPwValues((v) => ({ ...v, newPassword: e.target.value }))}
+          required
+        />
+        <Input
+          label="Confirm new password"
+          type="password"
+          placeholder="Confirm your new password"
+          autoComplete="new-password"
+          value={pwValues.confirmPassword}
+          onChange={(e) => setPwValues((v) => ({ ...v, confirmPassword: e.target.value }))}
+          required
+        />
+        {pwError && (
+          <p className="demo-register__error" role="alert" style={{ gridColumn: '1 / -1' }}>
+            {pwError}
+          </p>
+        )}
+        <div className="portal-form-actions">
+          <Button type="submit" variant="outline" loading={pwBusy}>
+            Update password
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+};
+
+export const StaffProfileView = ({
+  profile,
+  loading,
+  error,
+  saving,
+  onSaveProfile,
+  onUploadAvatar,
+  onRemoveAvatar,
+  onChangePassword,
+  onRetry,
+}) => {
+  const [values, setValues] = useState({ fullName: '', phone: '' });
+  const [avatarFile, setAvatarFile] = useState(null);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+
+  useEffect(() => {
+    if (!profile) return;
+    setValues({
+      fullName: profile.fullName || '',
+      phone: profile.phone || '',
+    });
+  }, [profile]);
+
+  if (loading) {
+    return (
+      <Card>
+        <LoadingSpinner size="md" showLabel label="Loading staff profile…" />
+      </Card>
+    );
+  }
+
+  if (error) {
+    return <ErrorState message={error} onRetry={onRetry} />;
+  }
+
+  if (!profile) {
+    return (
+      <Card title="Staff profile">
+        <p className="text-muted mb-0">Your staff profile could not be loaded.</p>
+      </Card>
+    );
+  }
+
+  const assignedHotelsLabel =
+    Array.isArray(profile.hotels) && profile.hotels.length > 0
+      ? profile.hotels.map((h) => h.name).filter(Boolean).join(', ')
+      : profile.role === 'superAdmin'
+        ? 'All properties (Global access)'
+        : 'None assigned';
+
+  const submitProfile = (event) => {
+    event.preventDefault();
+    onSaveProfile({
+      fullName: values.fullName.trim(),
+      phone: values.phone.trim() || null,
+    });
+  };
+
+  const handleUploadSelectedAvatar = async () => {
+    if (!avatarFile || avatarBusy) return;
+    setAvatarBusy(true);
+    try {
+      await onUploadAvatar(avatarFile);
+      setAvatarFile(null);
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (avatarBusy) return;
+    setAvatarBusy(true);
+    try {
+      await onRemoveAvatar();
+      setAvatarFile(null);
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Card
+        title="Staff account summary"
+        subtitle="Authenticated account, role assignment, and property access."
+      >
+        <div className="d-flex flex-wrap align-items-center gap-4 mb-4">
+          {profile.avatar ? (
+            <img
+              src={profile.avatar}
+              alt={`${profile.fullName} profile photograph`}
+              style={{
+                width: 72,
+                height: 72,
+                borderRadius: '50%',
+                objectFit: 'cover',
+                border: '2px solid var(--color-gold)',
+              }}
+            />
+          ) : (
+            <div
+              className="portal-profile__avatar"
+              style={{ width: 72, height: 72, fontSize: '1.25rem' }}
+              aria-hidden="true"
+            >
+              {profile.avatarInitials || 'S'}
+            </div>
+          )}
+
+          <div className="min-w-0">
+            <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
+              <h3 className="mb-0" style={{ color: 'var(--color-navy)', fontSize: '1.25rem' }}>
+                {profile.fullName || '—'}
+              </h3>
+              <Badge status={profile.isActive === false ? 'inactive' : 'active'} size="sm" />
+            </div>
+            <div className="portal-muted">
+              {profile.roleLabel || profile.role}
+              {profile.permissionGroupLabels?.length > 0
+                ? ` · ${profile.permissionGroupLabels.join(', ')}`
+                : ''}
+            </div>
+          </div>
+        </div>
+
+        <div className="portal-form-grid mb-3">
+          <div>
+            <strong>Email address</strong>
+            <div>{profile.email || '—'}</div>
+          </div>
+          <div>
+            <strong>Phone number</strong>
+            <div>{profile.phone || 'Not provided'}</div>
+          </div>
+          {profile.username && (
+            <div>
+              <strong>Username</strong>
+              <div>{profile.username}</div>
+            </div>
+          )}
+          <div>
+            <strong>Role / Designation</strong>
+            <div>{profile.roleLabel || profile.role}</div>
+          </div>
+          <div>
+            <strong>Assigned hotel</strong>
+            <div>{assignedHotelsLabel}</div>
+          </div>
+          <div>
+            <strong>Account status</strong>
+            <div>{profile.isActive === false ? 'Inactive' : 'Active'}</div>
+          </div>
+          <div>
+            <strong>Joining date</strong>
+            <div>{profile.createdAt ? new Date(profile.createdAt).toLocaleDateString() : 'Not available'}</div>
+          </div>
+          <div>
+            <strong>Last login</strong>
+            <div>{profile.lastLogin ? new Date(profile.lastLogin).toLocaleString() : 'Not recorded'}</div>
+          </div>
+        </div>
+      </Card>
+
+      <Card
+        title="Profile photograph"
+        subtitle="Upload or remove your staff profile photograph."
+      >
+        <div className="d-flex flex-column gap-3">
+          <ImageUploadField
+            multiple={false}
+            existingUrl={profile.avatar || null}
+            selectedFiles={avatarFile}
+            onChangeFiles={setAvatarFile}
+            onToggleRemoveExisting={profile.avatar ? (remove) => { if (remove) handleRemoveAvatar(); } : null}
+            busy={avatarBusy || saving}
+            emptyLabel="No profile photograph uploaded."
+          />
+          {avatarFile && (
+            <div>
+              <Button type="button" size="sm" loading={avatarBusy} onClick={handleUploadSelectedAvatar}>
+                Save profile photograph
+              </Button>
+            </div>
+          )}
+        </div>
+      </Card>
+
+      <Card
+        title="Edit personal details"
+        subtitle="Update your name and contact phone. Role, permissions, and assigned hotel remain managed by administrators."
+      >
+        <form className="portal-settings-form" onSubmit={submitProfile}>
+          <label>
+            Full name *
+            <input
+              type="text"
+              required
+              minLength={2}
+              maxLength={100}
+              value={values.fullName}
+              onChange={(e) => setValues((v) => ({ ...v, fullName: e.target.value }))}
+            />
+          </label>
+          <label>
+            Phone number
+            <input
+              type="tel"
+              maxLength={30}
+              placeholder="Enter phone number"
+              value={values.phone}
+              onChange={(e) => setValues((v) => ({ ...v, phone: e.target.value }))}
+            />
+          </label>
+          <label>
+            Email (read-only)
+            <input type="email" value={profile.email || ''} readOnly disabled />
+          </label>
+          <label>
+            Assigned hotel (read-only)
+            <input type="text" value={assignedHotelsLabel} readOnly disabled />
+          </label>
+          <div className="portal-form-actions">
+            <Button type="submit" loading={saving}>
+              Save profile changes
+            </Button>
+          </div>
+        </form>
+      </Card>
+
+      <PasswordChangeCard onChangePassword={onChangePassword} />
+    </>
+  );
+};
 
 export const GuestProfileView = ({
   profile,
@@ -21,13 +345,6 @@ export const GuestProfileView = ({
     idType: '',
     idNumber: '',
   });
-  const [pwValues, setPwValues] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  });
-  const [pwError, setPwError] = useState('');
-  const [pwBusy, setPwBusy] = useState(false);
 
   useEffect(() => {
     if (!profile) return;
@@ -71,36 +388,6 @@ export const GuestProfileView = ({
       idType: values.idType || null,
       idNumber: values.idNumber.trim() || null,
     });
-  };
-
-  const submitPassword = async (event) => {
-    event.preventDefault();
-    setPwError('');
-    if (!pwValues.currentPassword || !pwValues.newPassword) {
-      setPwError('Enter your current password and a new password.');
-      return;
-    }
-    if (
-      pwValues.newPassword.length < 8 ||
-      !/[A-Za-z]/.test(pwValues.newPassword) ||
-      !/\d/.test(pwValues.newPassword)
-    ) {
-      setPwError('New password must be at least 8 characters and include a letter and a number.');
-      return;
-    }
-    if (pwValues.newPassword !== pwValues.confirmPassword) {
-      setPwError('New password and confirmation do not match.');
-      return;
-    }
-
-    setPwBusy(true);
-    try {
-      await onChangePassword(pwValues.currentPassword, pwValues.newPassword);
-    } catch (err) {
-      setPwError(err?.message || 'Unable to update password.');
-    } finally {
-      setPwBusy(false);
-    }
   };
 
   return (
@@ -167,10 +454,6 @@ export const GuestProfileView = ({
               onChange={(e) => setValues((v) => ({ ...v, idNumber: e.target.value }))}
             />
           </label>
-          <label>
-            Loyalty points
-            <input type="text" value={String(profile.loyaltyPoints ?? 0)} readOnly disabled />
-          </label>
           <div className="portal-form-actions">
             <Button type="submit" loading={saving}>
               Save profile
@@ -179,53 +462,7 @@ export const GuestProfileView = ({
         </form>
       </Card>
 
-      <Card
-        title="Security & password"
-        subtitle="Changing your password revokes all active sessions and asks you to sign in again."
-      >
-        <form className="portal-settings-form" onSubmit={submitPassword}>
-          <label>
-            Current password
-            <input
-              type="password"
-              autoComplete="current-password"
-              value={pwValues.currentPassword}
-              onChange={(e) => setPwValues((v) => ({ ...v, currentPassword: e.target.value }))}
-              required
-            />
-          </label>
-          <label>
-            New password
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={pwValues.newPassword}
-              onChange={(e) => setPwValues((v) => ({ ...v, newPassword: e.target.value }))}
-              required
-            />
-          </label>
-          <label>
-            Confirm new password
-            <input
-              type="password"
-              autoComplete="new-password"
-              value={pwValues.confirmPassword}
-              onChange={(e) => setPwValues((v) => ({ ...v, confirmPassword: e.target.value }))}
-              required
-            />
-          </label>
-          {pwError && (
-            <p className="demo-register__error" role="alert" style={{ gridColumn: '1 / -1' }}>
-              {pwError}
-            </p>
-          )}
-          <div className="portal-form-actions">
-            <Button type="submit" variant="outline" loading={pwBusy}>
-              Update password
-            </Button>
-          </div>
-        </form>
-      </Card>
+      <PasswordChangeCard onChangePassword={onChangePassword} />
     </>
   );
 };

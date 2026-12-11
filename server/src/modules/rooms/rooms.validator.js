@@ -63,6 +63,9 @@ const createRoomValidator = [
     .trim()
     .isLength({ max: 1000 })
     .withMessage('Notes cannot exceed 1000 characters.'),
+  body('coverImage').optional({ values: 'null' }).isString().trim().isLength({ max: 1000 }),
+  body('images').optional().isArray({ max: 20 }).withMessage('images must be an array.'),
+  body('media').optional().isArray({ max: 20 }).withMessage('media must be an array.'),
   body('isActive').optional().isBoolean().withMessage('isActive must be a boolean.'),
 ];
 
@@ -91,6 +94,9 @@ const updateRoomValidator = [
     .trim()
     .isLength({ max: 1000 })
     .withMessage('Notes cannot exceed 1000 characters.'),
+  body('coverImage').optional({ values: 'null' }).isString().trim().isLength({ max: 1000 }),
+  body('images').optional().isArray({ max: 20 }).withMessage('images must be an array.'),
+  body('media').optional().isArray({ max: 20 }).withMessage('media must be an array.'),
   body('isActive').optional().isBoolean().withMessage('isActive must be a boolean.'),
   body().custom((value) => {
     if (!value || Object.keys(value).length === 0) {
@@ -148,8 +154,20 @@ const updateRoomActiveValidator = [
     .withMessage('isActive must be a boolean.'),
 ];
 
+const roomMediaPublicIdValidator = [
+  ...roomIdParamValidator,
+  query('publicId')
+    .exists({ values: 'falsy' })
+    .withMessage('Image publicId query parameter is required.')
+    .bail()
+    .isString()
+    .trim()
+    .isLength({ min: 1, max: 500 }),
+];
+
 module.exports = {
   roomIdParamValidator,
+  roomMediaPublicIdValidator,
   listRoomsValidator,
   createRoomValidator,
   updateRoomValidator,

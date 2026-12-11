@@ -4,6 +4,7 @@ import toast from 'react-hot-toast';
 import { FiBell, FiChevronRight, FiLogOut, FiMenu } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
 import { useHotel } from '../../context/HotelContext';
+import { useBrand } from '../../context/BrandContext';
 import {
   adminService,
   auditLogService,
@@ -48,22 +49,32 @@ import Button from '../../components/common/Button';
 import Card from '../../components/common/Card';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import EmptyState from '../../components/common/EmptyState';
-import ErrorState from '../../components/common/ErrorState';
 import LoadingSpinner from '../../components/common/LoadingSpinner';
 import PageHeader from '../../components/common/PageHeader';
 import Pagination from '../../components/common/Pagination';
 import Table from '../../components/tables/Table';
+import Input from '../../components/forms/Input';
+import ImageUploadField from '../../components/forms/ImageUploadField';
+import SearchInput from '../../components/forms/SearchInput';
 import PortalOverview from './PortalOverview';
 import {
   PortalPermissionsView,
   PortalReportsView,
   PortalSettingsView,
 } from './PortalReportsAndSettings';
-import { GuestProfileView } from './PortalProfileAndForms';
+import { GuestProfileView, StaffProfileView } from './PortalProfileAndForms';
+import GuestDetailsModal from './GuestDetailsModal';
+import GuestSelectorField from './GuestSelectorField';
+import PrintableDocument from './PrintableDocument';
 import PricingBreakdownModal from './PricingBreakdownModal';
-import CmsWorkspace from './cms/CmsWorkspace';
 import { mergePolicyDefaults, validatePricingPolicy } from '../../utils/pricingPolicy';
 import {
+  COLUMN_LABELS,
+  COLUMN_PRESETS,
+  FORM_FIELDS,
+  MONEY_DISPLAY_FIELDS,
+  SECTION_COLLECTION,
+  SECTION_CREATE,
   canAccessPortalSection,
   cleanLabel,
   formatMoney,
@@ -80,131 +91,6 @@ import {
   TITLES,
   toLocalDateInput,
 } from './portalConfig';
-
-const FORM_FIELDS = {
-  hotels: [
-    ['name', 'Property name', 'text', true],
-    ['city', 'City', 'text', true],
-    ['country', 'Country', 'text', true],
-    ['phone', 'Phone', 'tel', true],
-    ['email', 'Email', 'email', true],
-    ['currency', 'Currency (3-letter)', 'text', false],
-    ['starRating', 'Star rating (1-5)', 'number', false],
-  ],
-  users: [
-    ['fullName', 'Full name', 'text', true],
-    ['email', 'Email', 'email', true],
-    ['password', 'Temporary password', 'password', true],
-    ['role', 'Role', 'role', true],
-    ['permissionGroups', 'Staff permission groups', 'permissionGroups', false],
-    ['hotelId', 'Hotel assignment', 'hotel', false],
-    ['phone', 'Phone', 'tel', false],
-  ],
-  guests: [
-    ['firstName', 'First name', 'text', true],
-    ['lastName', 'Last name', 'text', true],
-    ['email', 'Email', 'email', true],
-    ['phone', 'Phone', 'tel', false],
-    ['nationality', 'Nationality', 'text', false],
-    ['idType', 'ID type', 'idType', false],
-    ['idNumber', 'ID number', 'text', false],
-  ],
-  rooms: [
-    ['roomNumber', 'Room number', 'text', true],
-    ['roomTypeId', 'Room type', 'roomType', true],
-    ['floor', 'Floor', 'number', false],
-    ['status', 'Status', 'roomStatus', false],
-    ['notes', 'Notes', 'text', false],
-  ],
-  roomTypes: [
-    ['name', 'Room type name', 'text', true],
-    ['basePrice', 'Nightly rate', 'number', true],
-    ['maxOccupancy', 'Max occupancy', 'number', true],
-    ['bedConfiguration', 'Bed configuration', 'text', false],
-    ['size', 'Size (m²)', 'number', false],
-    ['description', 'Description', 'textarea', false],
-  ],
-  bookings: [
-    ['guestId', 'Guest', 'guest', true],
-    ['hotelId', 'Property', 'hotel', true],
-    ['roomTypeId', 'Room type', 'roomType', true],
-    ['checkInDate', 'Check-in', 'date', true],
-    ['checkOutDate', 'Check-out', 'date', true],
-    ['roomId', 'Room (optional)', 'availableRoom', false],
-    ['adults', 'Adults', 'number', true],
-    ['children', 'Children', 'number', false],
-    ['source', 'Source', 'bookingSource', false],
-    ['specialRequests', 'Special requests', 'text', false],
-  ],
-  services: [
-    ['name', 'Service name', 'text', true],
-    ['category', 'Category', 'serviceCategory', true],
-    ['price', 'Price', 'number', true],
-    ['unit', 'Price unit', 'text', false],
-    ['description', 'Description', 'text', false],
-    ['eligibleForServiceCharge', 'Eligible for service charge', 'checkbox', false],
-    ['isTaxable', 'Subject to standard tax', 'checkbox', false],
-  ],
-  serviceRequests: [
-    ['bookingId', 'Active stay', 'guestStayBooking', true],
-    ['serviceId', 'Service', 'service', true],
-    ['quantity', 'Quantity', 'number', true],
-    ['notes', 'Notes', 'text', false],
-  ],
-  housekeeping: [
-    ['roomId', 'Room', 'room', true],
-    ['taskType', 'Task type', 'taskType', true],
-    ['priority', 'Priority', 'hkPriority', true],
-    ['assignedTo', 'Assign attendant', 'housekeeper', false],
-    ['notes', 'Notes', 'text', false],
-  ],
-  maintenance: [
-    ['roomId', 'Room (optional)', 'room', false],
-    ['location', 'Location', 'text', false],
-    ['category', 'Category', 'maintCategory', true],
-    ['priority', 'Priority', 'maintPriority', true],
-    ['issue', 'Describe the issue', 'textarea', true],
-    ['blocksRoom', 'Block room from bookings', 'checkbox', false],
-  ],
-  feedback: [
-    ['bookingId', 'Completed stay', 'checkedOutBooking', true],
-    ['overallRating', 'Rating out of 5', 'rating', true],
-    ['title', 'Title', 'text', true],
-    ['comment', 'Your feedback', 'textarea', true],
-  ],
-};
-
-const SECTION_COLLECTION = {
-  hotels: 'hotels',
-  'find-hotel': 'hotels',
-  users: 'users',
-  guests: 'guests',
-  rooms: 'rooms',
-  reservations: 'bookings',
-  bookings: 'bookings',
-  billing: 'invoices',
-  invoices: 'invoices',
-  services: 'serviceRequests',
-  housekeeping: 'housekeeping',
-  maintenance: 'maintenance',
-  feedback: 'feedback',
-  notifications: 'notifications',
-  cms: 'cms',
-  settings: 'settings',
-};
-
-const SECTION_CREATE = {
-  hotels: ['Add hotel', 'hotels'],
-  users: ['Add user', 'users'],
-  guests: ['Register guest', 'guests'],
-  rooms: ['Add room', 'rooms'],
-  reservations: ['New reservation', 'bookings'],
-  bookings: ['New reservation', 'bookings'],
-  services: ['Add service', 'services'],
-  housekeeping: ['Create task', 'housekeeping'],
-  maintenance: ['Report issue', 'maintenance'],
-  feedback: ['Leave feedback', 'feedback'],
-};
 
 const getDefaultSubTab = (section, user) => {
   if (section === 'reservations') return 'all';
@@ -227,6 +113,9 @@ const getDefaultSubTab = (section, user) => {
 const PortalPage = () => {
   const { user, logout, updateProfile, changePassword } = useAuth();
   const { selectHotel } = useHotel();
+  const { brand, refreshBrand, syncBrand } = useBrand();
+  const brandName = brand?.brandName || 'LuxuryStay Hospitality';
+  const brandSlug = brandName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hotel';
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -251,8 +140,7 @@ const PortalPage = () => {
   const [page, setPage] = useState(1);
   const [meta, setMeta] = useState({ page: 1, limit: 20, totalCount: 0, totalPages: 1 });
   const [records, setRecords] = useState([]);
-  const [secondaryRecords, setSecondaryRecords] = useState([]); // used by manager operations (maintenance) or guest services catalog
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(selectedSection === 'overview');
   const [error, setError] = useState('');
   const [actionBusy, setActionBusy] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
@@ -334,6 +222,13 @@ const PortalPage = () => {
   const [bookingAvailRooms, setBookingAvailRooms] = useState({});
   const [hkStatusFilter, setHkStatusFilter] = useState('');
   const [hkPriorityFilter, setHkPriorityFilter] = useState('');
+  const [guestHotelFilter, setGuestHotelFilter] = useState('all');
+  const [guestAccountFilter, setGuestAccountFilter] = useState('');
+  const [guestDetails, setGuestDetails] = useState(null);
+  const [guestBookings, setGuestBookings] = useState([]);
+  const [guestDetailsLoading, setGuestDetailsLoading] = useState(false);
+  const [guestDetailsError, setGuestDetailsError] = useState('');
+  const [guestDetailsOpen, setGuestDetailsOpen] = useState(false);
 
   // Form / modal states
   const [formOpen, setFormOpen] = useState(false);
@@ -349,13 +244,16 @@ const PortalPage = () => {
     idVerified: false,
     roomId: '',
     notes: '',
+    overrideDateCheck: false,
   });
   const [walkInOpen, setWalkInOpen] = useState(false);
   const [walkInValues, setWalkInValues] = useState(() => ({
+    guestId: '',
     firstName: '',
     lastName: '',
     email: '',
     phone: '',
+    password: '',
     roomId: '',
     checkOutDate: shiftDateInput(toLocalDateInput(new Date()), 1),
     adults: 1,
@@ -389,10 +287,38 @@ const PortalPage = () => {
   const [refundTarget, setRefundTarget] = useState(null);
   const [refundValues, setRefundValues] = useState({ amount: '', reason: '' });
   const [breakdownTarget, setBreakdownTarget] = useState(null);
+  const [printDoc, setPrintDoc] = useState(null);
 
   const refreshAll = useCallback(() => setReloadTick((t) => t + 1), []);
   const flash = (msg) => toast.success(msg);
   const fail = (msg) => toast.error(msg);
+
+  const openGuestDetails = async (record) => {
+    const id = record?.id || record?._id;
+    if (!id) return;
+    setGuestDetailsOpen(true);
+    setGuestDetailsLoading(true);
+    setGuestDetailsError('');
+    setGuestDetails(null);
+    setGuestBookings([]);
+    try {
+      const [detail, history] = await Promise.all([
+        guestService.getOne(id),
+        guestService.getBookings(id, { page: 1, limit: 100 }),
+      ]);
+      if (!detail || String(detail.id || detail._id) !== String(id)) {
+        setGuestDetailsError('Requested guest record could not be verified or was not found.');
+        return;
+      }
+      setGuestDetails(detail);
+      setGuestBookings(history.items || []);
+    } catch (err) {
+      setGuestDetailsError(err?.message || 'Unable to load guest details.');
+      fail(err?.message || 'Unable to load guest details.');
+    } finally {
+      setGuestDetailsLoading(false);
+    }
+  };
 
   // Reset pagination/forms when section changes
   useEffect(() => {
@@ -413,7 +339,11 @@ const PortalPage = () => {
     setRefundTarget(null);
     setBreakdownTarget(null);
     setSettingsSaved(false);
-  }, [selectedSection, rawSection]);
+    setGuestHotelFilter('all');
+    setGuestAccountFilter('');
+    setGuestDetails(null);
+    setGuestBookings([]);
+  }, [selectedSection, rawSection, aliased.subTab, location.search, user]);
 
   // Debounce search input
   useEffect(() => {
@@ -493,7 +423,9 @@ const PortalPage = () => {
         const needsRoomTypes =
           hasAnyPermission(user, ['rooms:read', 'bookings:read']) &&
           ['rooms', 'reservations'].includes(selectedSection);
-        const needsGuests = hasPermission(user, 'guests:read') && selectedSection === 'reservations';
+        const needsGuests =
+          hasAnyPermission(user, ['guests:read', 'bookings:write']) &&
+          selectedSection === 'reservations';
         const needsStaff =
           hasAnyPermission(user, ['users:read', 'housekeeping:supervise', 'maintenance:supervise']) &&
           ['housekeeping', 'maintenance', 'users'].includes(selectedSection);
@@ -520,7 +452,7 @@ const PortalPage = () => {
         if (needsGuests) {
           tasks.push(
             guestService
-              .getAll({ ...(targetHotel ? { hotelId: targetHotel } : {}), limit: 100 })
+              .search('', { limit: 100 })
               .then(({ items }) => ({ key: 'guests', items }))
               .catch(() => ({ key: 'guests', items: [] }))
           );
@@ -571,9 +503,11 @@ const PortalPage = () => {
     };
   }, [user, hasSectionAccess, selectedSection, currentHotelId, formValues.hotelId, reloadTick]);
 
+  const canBookWrite = hasPermission(user, 'bookings:write');
+
   // Load available rooms dynamically for booking form & check-in/walk-in forms
   useEffect(() => {
-    if (!hasPermission(user, 'bookings:write')) {
+    if (!canBookWrite) {
       return;
     }
     let active = true;
@@ -633,7 +567,7 @@ const PortalPage = () => {
       active = false;
     };
   }, [
-    user.role,
+    canBookWrite,
     selectedSection,
     formOpen,
     formValues.hotelId,
@@ -651,11 +585,17 @@ const PortalPage = () => {
   // Main section data loader
   useEffect(() => {
     let active = true;
+    const controller = new AbortController();
+    const requestOptions = { signal: controller.signal };
     const hotelParam =
       user.role === ROLES.SUPER_ADMIN
-        ? reportHotelId !== 'all' && ['reports', 'revenue'].includes(selectedSection)
-          ? reportHotelId
-          : currentHotelId || undefined
+        ? selectedSection === 'guests'
+          ? guestHotelFilter !== 'all'
+            ? guestHotelFilter
+            : undefined
+          : reportHotelId !== 'all' && selectedSection === 'reports'
+            ? reportHotelId
+            : currentHotelId || undefined
         : currentHotelId || undefined;
 
     const commonQuery = {
@@ -677,28 +617,29 @@ const PortalPage = () => {
       setError('');
 
       try {
-        // 0. Website CMS (manages its own data fetching)
-        if (selectedSection === 'cms' || (selectedSection === 'settings' && subTab === 'cms')) {
-          return;
-        }
-
         // 1. Overview
         if (selectedSection === 'overview') {
           const canSeeRevenue =
             user.role === ROLES.SUPER_ADMIN || user.role === ROLES.HOTEL_ADMIN;
           const [dash, notifRes, revRes, healthRes] = await Promise.all([
-            dashboardService.getForRole(user.role, currentHotelId ? { hotelId: currentHotelId } : {}),
-            notificationService.getMyNotifications({ limit: 5 }).catch(() => ({ items: [] })),
+            dashboardService.getForRole(
+              user.role,
+              currentHotelId ? { hotelId: currentHotelId } : {},
+              requestOptions
+            ),
+            notificationService
+              .getMyNotifications({ limit: 5 }, requestOptions)
+              .catch(() => ({ items: [] })),
             canSeeRevenue
               ? reportService
                   .getRevenue({
                     ...(currentHotelId ? { hotelId: currentHotelId } : {}),
                     groupBy: 'month',
-                  })
+                  }, requestOptions)
                   .catch(() => null)
               : Promise.resolve(null),
             user.role === ROLES.SUPER_ADMIN
-              ? adminService.getHealth().catch(() => null)
+              ? adminService.getHealth(requestOptions).catch(() => null)
               : Promise.resolve(null),
           ]);
           if (!active) return;
@@ -727,11 +668,11 @@ const PortalPage = () => {
                 : {}),
           };
           const [occ, rev, bk, hk, maint] = await Promise.all([
-            reportService.getOccupancy(repParams).catch(() => null),
-            reportService.getRevenue({ ...repParams, groupBy: 'month' }).catch(() => null),
-            reportService.getBookings({ ...repParams, limit: 20 }).catch(() => null),
-            reportService.getHousekeeping({ ...repParams, limit: 20 }).catch(() => null),
-            reportService.getMaintenance({ ...repParams, limit: 20 }).catch(() => null),
+            reportService.getOccupancy(repParams, requestOptions).catch(() => null),
+            reportService.getRevenue({ ...repParams, groupBy: 'month' }, requestOptions).catch(() => null),
+            reportService.getBookings({ ...repParams, limit: 20 }, requestOptions).catch(() => null),
+            reportService.getHousekeeping({ ...repParams, limit: 20 }, requestOptions).catch(() => null),
+            reportService.getMaintenance({ ...repParams, limit: 20 }, requestOptions).catch(() => null),
           ]);
           if (!active) return;
           setOccupancyReport(occ);
@@ -847,7 +788,10 @@ const PortalPage = () => {
         } else if (selectedSection === 'users') {
           res = await userService.getAll(commonQuery);
         } else if (selectedSection === 'guests') {
-          res = await guestService.getAll(commonQuery);
+          res = await guestService.getAll({
+            ...commonQuery,
+            ...(guestAccountFilter ? { accountStatus: guestAccountFilter } : {}),
+          });
         } else if (selectedSection === 'rooms') {
           res =
             subTab === 'room-types'
@@ -939,7 +883,7 @@ const PortalPage = () => {
         setRecords(res.items || []);
         setMeta(res.meta || { page: 1, limit: 20, totalCount: 0, totalPages: 1 });
       } catch (err) {
-        if (!active) return;
+        if (!active || controller.signal.aborted) return;
         setError(err?.message || 'Unable to load records from the server.');
       } finally {
         if (active) setLoading(false);
@@ -949,6 +893,7 @@ const PortalPage = () => {
     loadSection();
     return () => {
       active = false;
+      controller.abort();
     };
   }, [
     user,
@@ -957,6 +902,8 @@ const PortalPage = () => {
     subTab,
     currentHotelId,
     reportHotelId,
+    guestHotelFilter,
+    guestAccountFilter,
     page,
     appliedQuery,
     dateRange.from,
@@ -993,12 +940,13 @@ const PortalPage = () => {
         values[name] = record[name] ? String(record[name]).slice(0, 10) : '';
       } else if (name === 'permissionGroups') {
         values[name] = Array.isArray(record.permissionGroups) ? record.permissionGroups : [];
-      } else if (name === 'password') {
-        values[name] = '';
+      } else if (name === 'password' || name === 'coverImageFile' || name === 'roomImageFiles') {
+        values[name] = name === 'roomImageFiles' ? [] : '';
       } else {
         values[name] = record[name] ?? '';
       }
     });
+    values.removeCoverImage = false;
     setEditingRecord({ record, collection });
     setFormValues(values);
     setFormOpen(true);
@@ -1012,7 +960,9 @@ const PortalPage = () => {
       editingRecord?.collection ||
       (user.role === ROLES.GUEST && selectedSection === 'services'
         ? 'serviceRequests'
-        : createCollection);
+        : selectedSection === 'rooms'
+          ? currentCollection
+          : createCollection);
     if (!collection) return;
 
     const recordId = editingRecord?.record?.id || editingRecord?.record?._id;
@@ -1033,8 +983,16 @@ const PortalPage = () => {
           ...(formValues.currency ? { currency: formValues.currency.trim().toUpperCase() } : {}),
           ...(formValues.starRating ? { starRating: Number(formValues.starRating) } : {}),
         };
-        if (editingRecord) await hotelService.update(recordId, payload);
-        else await hotelService.create(payload);
+        let savedHotel;
+        if (editingRecord) savedHotel = await hotelService.update(recordId, payload);
+        else savedHotel = await hotelService.create(payload);
+        if (savedHotel) {
+          if (formValues.coverImageFile) {
+            savedHotel = await hotelService.uploadCover(savedHotel.id || savedHotel._id, formValues.coverImageFile);
+          } else if (editingRecord && formValues.removeCoverImage) {
+            savedHotel = await hotelService.removeCover(savedHotel.id || savedHotel._id);
+          }
+        }
       } else if (collection === 'users') {
         const selectedRole = formValues.role || ROLES.STAFF;
         const groups =
@@ -1077,14 +1035,27 @@ const PortalPage = () => {
           firstName: formValues.firstName?.trim(),
           lastName: formValues.lastName?.trim(),
           email: formValues.email?.trim(),
+          ...(!editingRecord && formValues.password ? { password: formValues.password } : {}),
           ...(formValues.phone ? { phone: formValues.phone.trim() } : {}),
           ...(formValues.nationality ? { nationality: formValues.nationality.trim() } : {}),
           ...(formValues.idType ? { idType: formValues.idType } : {}),
           ...(formValues.idNumber ? { idNumber: formValues.idNumber.trim() } : {}),
           ...(!editingRecord && targetHotelId ? { hotelId: targetHotelId } : {}),
         };
-        if (editingRecord) await guestService.update(recordId, payload);
-        else await guestService.create(payload);
+        if (editingRecord) {
+          await guestService.update(recordId, payload);
+        } else {
+          if (!payload.password || !payload.phone) {
+            setActionBusy(false);
+            return fail('Guest phone number and initial Guest Portal password are required.');
+          }
+          const createdGuest = await guestService.create(payload);
+          if (createdGuest?.onboardingStatus === 'reused_existing') {
+            flash('Existing guest with portal account found and preserved without overwriting password.');
+          } else if (createdGuest?.onboardingStatus === 'linked_existing_guest') {
+            flash('Existing guest profile linked to a new Guest Portal account.');
+          }
+        }
       } else if (collection === 'roomTypes') {
         const payload = {
           ...(!editingRecord && targetHotelId ? { hotelId: targetHotelId } : {}),
@@ -1095,8 +1066,15 @@ const PortalPage = () => {
           ...(formValues.size ? { size: Number(formValues.size) } : {}),
           ...(formValues.description ? { description: formValues.description.trim() } : {}),
         };
-        if (editingRecord) await roomTypeService.update(recordId, payload);
-        else await roomTypeService.create(payload);
+        let savedRoomType;
+        if (editingRecord) savedRoomType = await roomTypeService.update(recordId, payload);
+        else savedRoomType = await roomTypeService.create(payload);
+        if (savedRoomType && Array.isArray(formValues.roomImageFiles) && formValues.roomImageFiles.length > 0) {
+          await roomTypeService.uploadMedia(
+            savedRoomType.id || savedRoomType._id,
+            formValues.roomImageFiles
+          );
+        }
       } else if (collection === 'rooms') {
         const payload = {
           ...(!editingRecord && targetHotelId ? { hotelId: targetHotelId } : {}),
@@ -1106,8 +1084,15 @@ const PortalPage = () => {
           ...(formValues.status ? { status: formValues.status } : {}),
           ...(formValues.notes ? { notes: formValues.notes.trim() } : {}),
         };
-        if (editingRecord) await roomService.update(recordId, payload);
-        else await roomService.create(payload);
+        let savedRoom;
+        if (editingRecord) savedRoom = await roomService.update(recordId, payload);
+        else savedRoom = await roomService.create(payload);
+        if (savedRoom && Array.isArray(formValues.roomImageFiles) && formValues.roomImageFiles.length > 0) {
+          await roomService.uploadMedia(
+            savedRoom.id || savedRoom._id,
+            formValues.roomImageFiles
+          );
+        }
       } else if (collection === 'bookings') {
         if (editingRecord) {
           await bookingService.update(recordId, {
@@ -1210,6 +1195,7 @@ const PortalPage = () => {
           idVerified: false,
           roomId: record.roomId || '',
           notes: '',
+          overrideDateCheck: false,
         });
         setActionBusy(false);
         return;
@@ -1462,6 +1448,9 @@ const PortalPage = () => {
         idNumber: checkInValues.idNumber.trim(),
         idVerified: true,
         ...(checkInValues.notes.trim() ? { notes: checkInValues.notes.trim() } : {}),
+        ...(checkInValues.overrideDateCheck && hasPermission(user, 'invoices:admin')
+          ? { overrideDateCheck: true }
+          : {}),
       });
       flash(`Checked in ${checkInBooking.bookingNumber}.`);
       setCheckInBooking(null);
@@ -1476,19 +1465,35 @@ const PortalPage = () => {
   const submitWalkIn = async (event) => {
     event.preventDefault();
     if (actionBusy) return;
+    if (!walkInValues.guestId) {
+      return fail('Select an existing guest or add a new guest before completing walk-in check-in.');
+    }
+    const selectedWalkInGuest = (lookupData.guests || []).find(
+      (g) => String(g.id || g._id) === String(walkInValues.guestId)
+    );
+    const needsPortalLinkPassword =
+      selectedWalkInGuest && !selectedWalkInGuest.hasPortalAccess;
+    if (needsPortalLinkPassword && !walkInValues.password) {
+      return fail('This existing guest profile has no portal account. Enter an initial portal password to link it.');
+    }
     if (!walkInValues.idVerified || !walkInValues.idNumber.trim() || !walkInValues.roomId) {
       return fail('Select an available room, verify guest ID, and enter the document number.');
+    }
+    const selectedRoom = (lookupData.availableRooms || []).find(
+      (r) => String(r.id || r._id) === String(walkInValues.roomId)
+    );
+    const resolvedHotelId = currentHotelId || selectedRoom?.hotelId || '';
+    if (!resolvedHotelId) {
+      return fail('Select a property before performing walk-in check-in.');
     }
     setActionBusy(true);
     try {
       await checkInService.walkIn({
-        hotelId: currentHotelId,
-        guest: {
-          firstName: walkInValues.firstName.trim(),
-          lastName: walkInValues.lastName.trim(),
-          email: walkInValues.email.trim(),
-          ...(walkInValues.phone.trim() ? { phone: walkInValues.phone.trim() } : {}),
-        },
+        hotelId: resolvedHotelId,
+        guestId: walkInValues.guestId,
+        ...(needsPortalLinkPassword && walkInValues.password
+          ? { password: walkInValues.password }
+          : {}),
         roomId: walkInValues.roomId,
         checkOutDate: walkInValues.checkOutDate,
         adults: Number(walkInValues.adults || 1),
@@ -1620,66 +1625,33 @@ const PortalPage = () => {
     }
   };
 
-  const escapeHtml = (value) =>
-    String(value ?? '')
-      .replaceAll('&', '&amp;')
-      .replaceAll('<', '&lt;')
-      .replaceAll('>', '&gt;')
-      .replaceAll('"', '&quot;')
-      .replaceAll("'", '&#39;');
-
   const printInvoice = async (invoice) => {
-    const popup = window.open('', '_blank', 'noopener,noreferrer,width=800,height=700');
-    if (!popup) return fail('Allow pop-ups to print the invoice.');
+    const id = invoice?.id || invoice?._id;
+    if (!id || actionBusy) return;
+    setActionBusy(true);
     try {
-      const printable = await invoiceService.getPrintable(invoice.id || invoice._id);
-      const inv = printable?.invoice || invoice;
-      const currency = inv.currency || 'USD';
-      const hotelName = escapeHtml(inv.hotelSnapshot?.name || 'LuxuryStay');
-      const guestName = escapeHtml(inv.guestSnapshot?.fullName || '');
-      const bookingNum = escapeHtml(inv.bookingSnapshot?.bookingNumber || '');
-      const invNum = escapeHtml(inv.invoiceNumber || '');
-      const issuedLabel = escapeHtml(new Date(inv.issuedAt || inv.createdAt).toLocaleDateString());
-      const rowsHtml = (inv.lineItems || [])
-        .map(
-          (line) =>
-            `<tr><td>${escapeHtml(line.description)}${
-              line.notes ? `<div style="font-size:11px;color:#5a6578">${escapeHtml(line.notes)}</div>` : ''
-            }</td><td>${escapeHtml(cleanLabel(line.category))}</td><td>${escapeHtml(line.quantity)}</td><td>${escapeHtml(
-              formatMoney(line.unitPrice, currency)
-            )}</td><td>${escapeHtml(formatMoney(line.total, currency))}</td></tr>`
-        )
-        .join('');
-      const summaryLines = [
-        `<div><span>Room &amp; Services Subtotal:</span><strong>${escapeHtml(formatMoney(inv.subtotal, currency))}</strong></div>`,
-        Number(inv.serviceChargeAmount || 0) > 0
-          ? `<div><span>Service Charge:</span><strong>${escapeHtml(formatMoney(inv.serviceChargeAmount, currency))}</strong></div>`
-          : '',
-        Number(inv.resortFeeAmount || 0) > 0
-          ? `<div><span>Resort Fee:</span><strong>${escapeHtml(formatMoney(inv.resortFeeAmount, currency))}</strong></div>`
-          : '',
-        Number(inv.cityTaxAmount || 0) > 0
-          ? `<div><span>City Tax:</span><strong>${escapeHtml(formatMoney(inv.cityTaxAmount, currency))}</strong></div>`
-          : '',
-        Number(inv.taxAmount || 0) > 0 || Number(inv.taxRate || 0) > 0
-          ? `<div><span>Standard Tax (${escapeHtml(inv.taxRate ?? 0)}%):</span><strong>${escapeHtml(formatMoney(inv.taxAmount, currency))}</strong></div>`
-          : '',
-        Number(inv.discountAmount || 0) > 0
-          ? `<div><span>Discount${inv.discountReason ? ` (${escapeHtml(inv.discountReason)})` : ''}:</span><strong>−${escapeHtml(formatMoney(inv.discountAmount, currency))}</strong></div>`
-          : '',
-        Number(inv.refundableCredit || 0) > 0
-          ? `<div><span>Refundable Deposit Credit:</span><strong>${escapeHtml(formatMoney(inv.refundableCredit, currency))}</strong></div>`
-          : '',
-      ]
-        .filter(Boolean)
-        .join('');
-      popup.document.write(
-        `<html><head><title>${invNum}</title><style>body{font:14px Arial,sans-serif;max-width:780px;margin:40px auto;color:#182740}h1{font-family:Georgia,serif;margin:4px 0}table{width:100%;border-collapse:collapse;margin:24px 0}td,th{padding:10px;border-bottom:1px solid #ddd;text-align:left}.summary{max-width:340px;margin-left:auto;display:grid;gap:6px;font-size:13px}.summary div{display:flex;justify-content:space-between}.total{margin-top:8px;padding-top:8px;border-top:2px solid #182740;font-size:18px;font-weight:bold;display:flex;justify-content:space-between}</style></head><body><p>${hotelName}</p><h1>${inv.isCancellationInvoice ? 'Cancellation Fee Invoice' : 'Guest Folio Invoice'}</h1><p>${invNum} · ${issuedLabel} · Status: ${escapeHtml(cleanLabel(inv.status))}</p><p>${guestName} · Reservation ${bookingNum}</p><table><thead><tr><th>Description</th><th>Category</th><th>Qty</th><th>Unit</th><th>Total</th></tr></thead><tbody>${rowsHtml}</tbody></table><div class="summary">${summaryLines}<div class="total"><span>Final Total</span><span>${escapeHtml(formatMoney(inv.totalAmount, currency))}</span></div><div><span>Paid (Net)</span><span>${escapeHtml(formatMoney(inv.amountPaid, currency))}</span></div><div><span>Balance Due</span><span>${escapeHtml(formatMoney(inv.balanceDue, currency))}</span></div></div><script>window.onload=()=>window.print()</script></body></html>`
-      );
-      popup.document.close();
+      const printable = await invoiceService.getPrintable(id);
+      if (!printable) throw new Error('Invoice could not be loaded.');
+      setPrintDoc({ kind: 'invoice', payload: printable });
     } catch (err) {
-      popup.close();
       fail(err?.message || 'Unable to prepare printable invoice.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const printPayment = async (payment) => {
+    const id = payment?.id || payment?._id;
+    if (!id || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const printable = await paymentService.getPrintable(id);
+      if (!printable) throw new Error('Payment receipt could not be loaded.');
+      setPrintDoc({ kind: 'payment', payload: printable });
+    } catch (err) {
+      fail(err?.message || 'Unable to prepare printable payment receipt.');
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -1705,7 +1677,7 @@ const PortalPage = () => {
       .join('\n');
     const anchor = document.createElement('a');
     anchor.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-    anchor.download = `luxurystay-report-${dateRange.from}-to-${dateRange.to}.csv`;
+    anchor.download = `${brandSlug}-report-${dateRange.from}-to-${dateRange.to}.csv`;
     anchor.click();
     URL.revokeObjectURL(anchor.href);
     flash('Report CSV downloaded.');
@@ -1727,10 +1699,33 @@ const PortalPage = () => {
     setActionBusy(true);
     try {
       if (user.role === ROLES.SUPER_ADMIN) {
+        const cleanBrandName = String(settingsValues.brandName || '').trim();
+        const cleanSupportEmail = String(settingsValues.supportEmail || '').trim();
+        const cleanSupportPhone = String(settingsValues.supportPhone || '').trim();
+        if (cleanBrandName.length < 2) {
+          setActionBusy(false);
+          return fail('Brand name must be at least 2 characters.');
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanSupportEmail)) {
+          setActionBusy(false);
+          return fail('Please enter a valid brand email address.');
+        }
+        if (cleanSupportPhone && (cleanSupportPhone.length < 3 || cleanSupportPhone.length > 30 || !/^[+\d\s().-]+$/.test(cleanSupportPhone))) {
+          setActionBusy(false);
+          return fail('Contact phone number must be 3 to 30 valid phone characters.');
+        }
         const normalizedDefaultPolicy = mergePolicyDefaults(settingsValues.defaultPricingPolicy);
         const updated = await settingsService.updateSystem({
-          brandName: settingsValues.brandName,
-          supportEmail: settingsValues.supportEmail,
+          brandName: cleanBrandName,
+          supportEmail: cleanSupportEmail,
+          supportPhone: cleanSupportPhone || null,
+          supportAddress: {
+            street: String(settingsValues.supportAddress?.street || '').trim(),
+            city: String(settingsValues.supportAddress?.city || '').trim(),
+            state: String(settingsValues.supportAddress?.state || '').trim(),
+            postalCode: String(settingsValues.supportAddress?.postalCode || '').trim(),
+            country: String(settingsValues.supportAddress?.country || '').trim(),
+          },
           defaultCurrency: settingsValues.defaultCurrency,
           defaultTaxRate: normalizedDefaultPolicy.standardTax.enabled
             ? Number(normalizedDefaultPolicy.standardTax.rate ?? 0)
@@ -1743,11 +1738,12 @@ const PortalPage = () => {
             normalizedDefaultPolicy.cancellationFee.percentage ?? 0
           ),
           defaultPricingPolicy: normalizedDefaultPolicy,
-          loyaltyProgramName: settingsValues.loyaltyProgramName,
           allowGuestSelfRegistration: Boolean(settingsValues.allowGuestSelfRegistration),
           emailNotifications: Boolean(settingsValues.emailNotifications),
         });
         setSettingsValues(updated);
+        syncBrand(updated);
+        await refreshBrand();
       } else {
         const normalizedHotelPolicy = mergePolicyDefaults(settingsValues.pricingPolicy);
         const updated = await settingsService.updateHotel(currentHotelId, {
@@ -1879,13 +1875,59 @@ const PortalPage = () => {
   const formCollection = editingRecord?.collection || currentCollection;
 
   const formFields = (FORM_FIELDS[formCollection] || []).filter(
-    ([name]) => !(editingRecord && formCollection === 'users' && name === 'password')
+    ([name]) =>
+      !(editingRecord && formCollection === 'users' && name === 'password') &&
+      !(editingRecord && formCollection === 'guests' && name === 'password')
   );
 
   const renderFormInput = (field) => {
     const [name, , type, required] = field;
-    const isRequired = editingRecord && formCollection === 'users' && name === 'password' ? false : required;
+    const isRequired =
+      editingRecord && ['users', 'guests'].includes(formCollection) && name === 'password'
+        ? false
+        : editingRecord && formCollection === 'guests' && name === 'phone'
+          ? false
+          : required;
     const value = formValues[name] ?? (name === 'hotelId' ? currentHotelId : name === 'role' ? ROLES.STAFF : '');
+
+    if (type === 'guest') {
+      return (
+        <GuestSelectorField
+          hotelId={formValues.hotelId || currentHotelId}
+          value={value}
+          initialGuests={lookupData.guests || []}
+          required={isRequired}
+          disabled={Boolean(editingRecord) || actionBusy}
+          onSelectGuest={(guestId, guestObj) => {
+            setFormValues((prev) => ({ ...prev, guestId }));
+            if (guestObj) {
+              setLookupData((prev) => ({
+                ...prev,
+                guests: [
+                  guestObj,
+                  ...(prev.guests || []).filter(
+                    (g) => String(g.id || g._id) !== String(guestId)
+                  ),
+                ],
+              }));
+            }
+          }}
+          onGuestCreated={(created) => {
+            const createdId = created?.id || created?._id;
+            if (!createdId) return;
+            setLookupData((prev) => ({
+              ...prev,
+              guests: [
+                created,
+                ...(prev.guests || []).filter(
+                  (g) => String(g.id || g._id) !== String(createdId)
+                ),
+              ],
+            }));
+          }}
+        />
+      );
+    }
 
     if (type === 'permissionGroups') {
       const selectedRole = formValues.role || ROLES.STAFF;
@@ -1918,7 +1960,6 @@ const PortalPage = () => {
       [
         'role',
         'hotel',
-        'guest',
         'roomType',
         'availableRoom',
         'room',
@@ -1949,6 +1990,17 @@ const PortalPage = () => {
             </option>
           ))}
         </select>
+      );
+    }
+    if (type === 'password') {
+      return (
+        <Input
+          type="password"
+          placeholder="Enter your password"
+          required={isRequired}
+          value={value}
+          onChange={(e) => setFormValues({ ...formValues, [name]: e.target.value })}
+        />
       );
     }
     if (type === 'textarea') {
@@ -1990,6 +2042,60 @@ const PortalPage = () => {
         />
       );
     }
+    if (type === 'file' || type === 'file-multiple') {
+      const targetCollection = editingRecord?.collection || currentCollection;
+      const mediaService = targetCollection === 'rooms' ? roomService : roomTypeService;
+      const recordId = editingRecord?.record?.id || editingRecord?.record?._id;
+      return (
+        <ImageUploadField
+          multiple={type === 'file-multiple'}
+          existingUrl={type === 'file' ? editingRecord?.record?.coverImage || null : null}
+          existingMedia={
+            type === 'file-multiple' ? editingRecord?.record?.media || [] : []
+          }
+          markedForRemoval={Boolean(formValues.removeCoverImage)}
+          onToggleRemoveExisting={(next) =>
+            setFormValues((prev) => ({ ...prev, removeCoverImage: next }))
+          }
+          selectedFiles={formValues[name] ?? (type === 'file-multiple' ? [] : null)}
+          onChangeFiles={(nextFiles) =>
+            setFormValues((prev) => ({ ...prev, [name]: nextFiles }))
+          }
+          onRemoveExistingMedia={
+            type === 'file-multiple' && recordId
+              ? async (publicId) => {
+                  try {
+                    const updated = await mediaService.removeMedia(recordId, publicId);
+                    setEditingRecord((current) =>
+                      current ? { ...current, record: updated || current.record } : current
+                    );
+                    refreshAll();
+                  } catch (err) {
+                    fail(err?.message || 'Unable to remove room photograph.');
+                  }
+                }
+              : null
+          }
+          onReplaceExistingMedia={
+            type === 'file-multiple' && recordId
+              ? async (publicId, file) => {
+                  try {
+                    const updated = await mediaService.replaceMedia(recordId, publicId, file);
+                    setEditingRecord((current) =>
+                      current ? { ...current, record: updated || current.record } : current
+                    );
+                    refreshAll();
+                    flash('Room photograph replaced.');
+                  } catch (err) {
+                    fail(err?.message || 'Unable to replace room photograph.');
+                  }
+                }
+              : null
+          }
+          busy={actionBusy}
+        />
+      );
+    }
     return (
       <input
         required={isRequired}
@@ -2010,8 +2116,34 @@ const PortalPage = () => {
 
   // Display formatting for table cells using backend-populated objects
   const displayValue = (key, value, record) => {
+    if (key === 'coverImage') {
+      const thumb = value || record.images?.[0] || null;
+      return thumb ? (
+        <img
+          src={thumb}
+          alt={record.name || (record.roomNumber ? `Room ${record.roomNumber}` : 'Property thumbnail')}
+          className="portal-table-thumb"
+        />
+      ) : (
+        <span className="portal-table-thumb--empty">No img</span>
+      );
+    }
     if (key === 'city') return record.address?.city || '—';
     if (key === 'country') return record.address?.country || '—';
+    if (key === 'id') return value || record._id || '—';
+    if (key === 'associatedHotels') {
+      const names = (value || []).map((hotel) => hotel.name).filter(Boolean);
+      return names.length ? names.join(', ') : 'No associated hotel';
+    }
+    if (key === 'portalAccountStatus') {
+      return (
+        <Badge
+          status={value === 'Portal Account Created' ? 'active' : 'inactive'}
+          label={value || 'No Portal Account'}
+          size="sm"
+        />
+      );
+    }
     if (key === 'guestName') {
       return record.guest?.fullName || record.guestSnapshot?.fullName || value || '—';
     }
@@ -2037,24 +2169,7 @@ const PortalPage = () => {
       return record.reportedBy?.fullName || record.reportedByName || '—';
     }
     if (value === undefined || value === null || value === '') return '—';
-    if (
-      [
-        'totalAmount',
-        'amount',
-        'balanceDue',
-        'totalPrice',
-        'price',
-        'basePrice',
-        'netAmount',
-        'subtotal',
-        'feesTotal',
-        'taxAmount',
-        'discountAmount',
-        'serviceChargeAmount',
-        'resortFeeAmount',
-        'cityTaxAmount',
-      ].includes(key)
-    ) {
+    if (MONEY_DISPLAY_FIELDS.has(key)) {
       return formatMoney(value, record.currency || record.hotel?.currency || currentHotel?.currency || 'PKR');
     }
     if (['status', 'priority', 'housekeepingStatus'].includes(key)) {
@@ -2071,44 +2186,6 @@ const PortalPage = () => {
     return cleanLabel(value);
   };
 
-  const COLUMN_PRESETS = {
-    hotels: ['name', 'city', 'country', 'currency', 'starRating', 'isActive'],
-    users: ['fullName', 'email', 'roleLabel', 'isActive'],
-    guests: ['firstName', 'lastName', 'email', 'phone', 'loyaltyPoints'],
-    rooms: ['roomNumber', 'roomTypeName', 'floor', 'status', 'housekeepingStatus', 'isActive'],
-    roomTypes: ['name', 'basePrice', 'maxOccupancy', 'bedConfiguration', 'isActive'],
-    bookings: [
-      'bookingNumber',
-      'guestName',
-      'roomNumber',
-      'checkInDate',
-      'checkOutDate',
-      'status',
-      'feesTotal',
-      'taxAmount',
-      'totalAmount',
-    ],
-    invoices: [
-      'invoiceNumber',
-      'bookingNumber',
-      'guestName',
-      'subtotal',
-      'feesTotal',
-      'taxAmount',
-      'totalAmount',
-      'balanceDue',
-      'status',
-    ],
-    payments: ['referenceNumber', 'bookingNumber', 'invoiceNumber', 'amount', 'method', 'status', 'paidAt'],
-    services: ['name', 'category', 'price', 'unit', 'isActive'],
-    serviceRequests: ['requestNumber', 'serviceName', 'bookingNumber', 'status', 'totalPrice', 'requestedAt'],
-    housekeeping: ['taskNumber', 'roomNumber', 'taskType', 'priority', 'status', 'checklistItems', 'assignedStaffName'],
-    maintenance: ['ticketNumber', 'roomNumber', 'location', 'issue', 'priority', 'status', 'createdAt'],
-    feedback: ['title', 'guestName', 'overallRating', 'comment', 'managementReply', 'moderationStatus'],
-    notifications: ['title', 'message', 'isRead', 'createdAt'],
-    audit: ['actorEmail', 'actorRole', 'action', 'targetCollection', 'createdAt'],
-  };
-
   const renderRecordActions = (key, record) => {
     const btn = (label, action, variant = 'outline', disabled = false) => (
       <Button
@@ -2121,6 +2198,14 @@ const PortalPage = () => {
         {label}
       </Button>
     );
+
+    if (key === 'guests') {
+      return (
+        <Button size="sm" variant="outline" onClick={() => openGuestDetails(record)}>
+          View details
+        </Button>
+      );
+    }
 
     if (key === 'bookings') {
       const canWriteBooking = user.role !== ROLES.GUEST && hasPermission(user, 'bookings:write');
@@ -2193,14 +2278,17 @@ const PortalPage = () => {
 
     if (key === 'payments') {
       const canRefund = user.role !== ROLES.GUEST && hasPermission(user, 'payments:refund');
-      if (
-        canRefund &&
-        [PAYMENT_STATUS.COMPLETED, PAYMENT_STATUS.PARTIALLY_REFUNDED].includes(record.status) &&
-        Number(record.netAmount ?? record.amount) > 0
-      ) {
-        return btn('Refund', 'refund', 'ghost-danger');
-      }
-      return <span className="text-muted">—</span>;
+      return (
+        <>
+          {canRefund &&
+            [PAYMENT_STATUS.COMPLETED, PAYMENT_STATUS.PARTIALLY_REFUNDED].includes(record.status) &&
+            Number(record.netAmount ?? record.amount) > 0 &&
+            btn('Refund', 'refund', 'ghost-danger')}
+          <Button size="sm" variant="outline" onClick={() => printPayment(record)}>
+            Print
+          </Button>
+        </>
+      );
     }
 
     if (key === 'housekeeping') {
@@ -2343,26 +2431,7 @@ const PortalPage = () => {
     const fields = COLUMN_PRESETS[key] || ['name', 'status', 'createdAt'];
     const cols = fields.map((field) => ({
       key: field,
-      label:
-        field === 'guestName'
-          ? 'Guest'
-          : field === 'roomNumber'
-            ? 'Room'
-            : field === 'roomTypeName'
-              ? 'Room type'
-              : field === 'bookingNumber'
-                ? 'Reservation'
-                : field === 'invoiceNumber'
-                  ? 'Invoice'
-                  : field === 'serviceName'
-                    ? 'Service'
-                    : field === 'assignedStaffName'
-                      ? 'Assigned'
-                      : field === 'feesTotal'
-                        ? 'Fees'
-                        : field === 'taxAmount'
-                          ? 'Tax'
-                          : cleanLabel(field),
+      label: COLUMN_LABELS[field] || cleanLabel(field),
       render: (value, record) =>
         field === 'checklistItems' ? (
           <div className="portal-task-checklist">
@@ -2464,6 +2533,11 @@ const PortalPage = () => {
       : selectedSection === 'bookings' && user.role === ROLES.GUEST
         ? ['My reservations', 'Manage the stays attached to your guest account.']
         : titleAndSubtitle;
+
+  const pageTitleText = heading[0];
+  useEffect(() => {
+    document.title = `${pageTitleText} | ${brandName}`;
+  }, [pageTitleText, brandName]);
 
   const createOptions = useMemo(() => {
     if (!hasSectionAccess) return null;
@@ -2594,7 +2668,7 @@ const PortalPage = () => {
 
   const renderInvoiceActionForms = () => (
     <>
-      {chargeInvoice && ['billing', 'invoices', 'revenue'].includes(selectedSection) && (
+      {chargeInvoice && ['billing', 'invoices'].includes(selectedSection) && (
         <form className="portal-create-form" onSubmit={submitServiceCharge}>
           <div className="portal-create-form__heading">
             <strong>Add service charge · {chargeInvoice.invoiceNumber}</strong>
@@ -2710,7 +2784,7 @@ const PortalPage = () => {
         </form>
       )}
 
-      {paymentInvoice && ['billing', 'invoices', 'revenue'].includes(selectedSection) && (
+      {paymentInvoice && ['billing', 'invoices'].includes(selectedSection) && (
         <form className="portal-create-form" onSubmit={submitPayment}>
           <div className="portal-create-form__heading">
             <strong>Record payment · {paymentInvoice.invoiceNumber}</strong>
@@ -2764,7 +2838,7 @@ const PortalPage = () => {
         </form>
       )}
 
-      {discountInvoice && ['billing', 'invoices', 'revenue'].includes(selectedSection) && (
+      {discountInvoice && ['billing', 'invoices'].includes(selectedSection) && (
         <form className="portal-create-form" onSubmit={submitDiscount}>
           <div className="portal-create-form__heading">
             <strong>Apply discount · {discountInvoice.invoiceNumber}</strong>
@@ -2833,7 +2907,6 @@ const PortalPage = () => {
     } else if (selectedSection === 'settings') {
       tabs = [
         ['general', user.role === ROLES.SUPER_ADMIN ? 'Global Settings' : 'Hotel Settings'],
-        ...(user.role === ROLES.SUPER_ADMIN ? [['cms', 'Website CMS']] : []),
         ...(hasPermission(user, 'auditLogs:read') ? [['audit', 'Activity Logs']] : []),
       ];
     }
@@ -2870,19 +2943,6 @@ const PortalPage = () => {
           message="Your assigned Staff permission groups do not allow access to this module. Contact your Hotel Admin if you need access."
           action={<Button onClick={() => navigate(config.base)}>Back to Dashboard</Button>}
         />
-      );
-    }
-
-    if (selectedSection === 'cms' || (selectedSection === 'settings' && subTab === 'cms')) {
-      return (
-        <>
-          {renderSectionTabs()}
-          <CmsWorkspace
-            user={user}
-            hotelsList={hotelsList}
-            currentHotelId={currentHotelId}
-          />
-        </>
       );
     }
 
@@ -3002,14 +3062,16 @@ const PortalPage = () => {
     if (selectedSection === 'find-hotel') {
       return (
         <Card
-          title="Explore LuxuryStay Pakistan"
+          title={`Explore ${brandName}`}
           subtitle="Choose a hotel to view suites or book your next stay."
           actions={
-            <input
-              aria-label="Search hotels"
+            <SearchInput
+              className="portal-card-search"
+              ariaLabel="Search hotels"
               placeholder="Search city or hotel…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onClear={() => setQuery('')}
             />
           }
         >
@@ -3022,9 +3084,18 @@ const PortalPage = () => {
               {records.map((h) => (
                 <article key={h.id || h._id} className="portal-hotel-card">
                   <div>
-                    <small className="portal-eyebrow">{h.address?.city || h.region || 'Pakistan'}</small>
+                    {h.coverImage ? (
+                      <div className="portal-hotel-card__media mb-2">
+                        <img src={h.coverImage} alt={h.name} />
+                      </div>
+                    ) : (
+                      <div className="portal-hotel-card__media--empty mb-2">
+                        No cover image
+                      </div>
+                    )}
+                    <small className="portal-eyebrow">{h.address?.city || h.region || 'Destination'}</small>
                     <h3 style={{ margin: '4px 0', color: 'var(--color-navy)', fontSize: '1.05rem' }}>{h.name}</h3>
-                    <p className="portal-muted mb-3">{h.tagline || h.description || 'Luxury hospitality in Pakistan.'}</p>
+                    <p className="portal-muted mb-3">{h.tagline || h.description || 'Comfortable accommodation and direct booking.'}</p>
                   </div>
                   <div className="d-flex gap-2 flex-wrap">
                     <Button size="sm" onClick={() => navigate(`/booking?hotel=${h.slug || h.id || h._id}`)}>
@@ -3039,6 +3110,61 @@ const PortalPage = () => {
             </div>
           )}
         </Card>
+      );
+    }
+
+    if (selectedSection === 'profile' && user.role !== ROLES.GUEST) {
+      return (
+        <StaffProfileView
+          profile={guestProfile}
+          loading={loading}
+          error={error}
+          saving={actionBusy}
+          onRetry={refreshAll}
+          onSaveProfile={async (updates) => {
+            setActionBusy(true);
+            try {
+              const updated = await userService.updateProfile(updates);
+              setGuestProfile(updated);
+              updateProfile({
+                fullName: updated.fullName,
+                phone: updated.phone,
+                avatar: updated.avatar,
+                hotels: updated.hotels,
+              });
+              flash('Your staff profile was updated.');
+            } catch (err) {
+              fail(err?.message || 'Unable to update staff profile.');
+            } finally {
+              setActionBusy(false);
+            }
+          }}
+          onUploadAvatar={async (file) => {
+            try {
+              const updated = await userService.uploadAvatar(file);
+              setGuestProfile(updated);
+              updateProfile({ avatar: updated.avatar });
+              flash('Profile photograph updated.');
+            } catch (err) {
+              fail(err?.message || 'Unable to upload profile photograph.');
+            }
+          }}
+          onRemoveAvatar={async () => {
+            try {
+              const updated = await userService.removeAvatar();
+              setGuestProfile(updated);
+              updateProfile({ avatar: null });
+              flash('Profile photograph removed.');
+            } catch (err) {
+              fail(err?.message || 'Unable to remove profile photograph.');
+            }
+          }}
+          onChangePassword={async (curr, next) => {
+            await changePassword(curr, next);
+            toast.success('Password updated. Please sign in again.');
+            navigate('/login', { replace: true });
+          }}
+        />
       );
     }
 
@@ -3082,204 +3208,6 @@ const PortalPage = () => {
         <>
           {renderSectionTabs()}
           {renderAvailability()}
-        </>
-      );
-    }
-
-    if (selectedSection === 'occupancy') {
-      if (loading) return <Card><LoadingSpinner size="md" showLabel label="Loading occupancy report…" /></Card>;
-      if (error) return <ErrorState message={error} onRetry={refreshAll} />;
-      const occ = occupancyReport?.summary || {};
-      return (
-        <>
-          <div className="portal-date-filters" aria-label="Occupancy date filters">
-            <label>
-              From
-              <input
-                type="date"
-                value={dateRange.from}
-                max={dateRange.to || undefined}
-                onChange={(e) => setDateRange((r) => ({ ...r, from: e.target.value }))}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                value={dateRange.to}
-                min={dateRange.from || undefined}
-                onChange={(e) => setDateRange((r) => ({ ...r, to: e.target.value }))}
-              />
-            </label>
-          </div>
-          <div className="portal-stats">
-            <article className="portal-stat">
-              <span>Period occupancy</span>
-              <strong>{occ.occupancyRate ?? 0}%</strong>
-            </article>
-            <article className="portal-stat">
-              <span>Current occupancy</span>
-              <strong>{occ.currentOccupancyRate ?? 0}%</strong>
-            </article>
-            <article className="portal-stat">
-              <span>Booked room nights</span>
-              <strong>{occ.bookedRoomNights ?? 0}</strong>
-            </article>
-            <article className="portal-stat">
-              <span>ADR</span>
-              <strong>{formatMoney(occ.adr ?? 0, currentHotel?.currency)}</strong>
-            </article>
-          </div>
-          <Card title="Room utilization" subtitle="Server-aggregated utilization across active rooms">
-            <Table
-              data={records}
-              rowKey="roomId"
-              columns={[
-                { key: 'roomNumber', label: 'Room' },
-                { key: 'roomTypeName', label: 'Category' },
-                { key: 'status', label: 'Status', render: (v) => <Badge status={String(v)} size="sm" /> },
-                { key: 'bookingsCount', label: 'Reservations' },
-                { key: 'bookedNights', label: 'Booked nights' },
-                { key: 'utilizationRate', label: 'Utilization', render: (v) => `${v ?? 0}%` },
-              ]}
-              emptyTitle="No room utilization records"
-              emptyMessage="No active rooms found for this property."
-            />
-            {meta.totalPages > 1 && (
-              <Pagination
-                page={meta.page}
-                totalPages={meta.totalPages}
-                totalCount={meta.totalCount}
-                limit={meta.limit}
-                onPageChange={setPage}
-                className="mt-3"
-              />
-            )}
-          </Card>
-        </>
-      );
-    }
-
-    if (selectedSection === 'revenue') {
-      const fin = revenueReport?.summary || {};
-      const series = revenueReport?.series || [];
-      const maxRev = Math.max(1, ...series.map((s) => Number(s.billedRevenue || 0)));
-      const currency = currentHotel?.currency || 'USD';
-      return (
-        <>
-          <div className="portal-date-filters" aria-label="Revenue date filters">
-            <label>
-              From
-              <input
-                type="date"
-                value={dateRange.from}
-                max={dateRange.to || undefined}
-                onChange={(e) => setDateRange((r) => ({ ...r, from: e.target.value }))}
-              />
-            </label>
-            <label>
-              To
-              <input
-                type="date"
-                value={dateRange.to}
-                min={dateRange.from || undefined}
-                onChange={(e) => setDateRange((r) => ({ ...r, to: e.target.value }))}
-              />
-            </label>
-          </div>
-          <div className="portal-stats">
-            <article className="portal-stat">
-              <span>Billed revenue</span>
-              <strong>{formatMoney(fin.billedRevenue ?? 0, currency)}</strong>
-            </article>
-            <article className="portal-stat">
-              <span>Net payments</span>
-              <strong>{formatMoney(fin.netPaymentsReceived ?? 0, currency)}</strong>
-            </article>
-            <article className="portal-stat">
-              <span>Refunds</span>
-              <strong>{formatMoney(fin.refundsInPeriod ?? 0, currency)}</strong>
-            </article>
-            <article className="portal-stat">
-              <span>Outstanding balance</span>
-              <strong>{formatMoney(fin.outstandingBalance ?? 0, currency)}</strong>
-            </article>
-          </div>
-          <div className="portal-policy-preview" aria-label="Revenue fee and tax breakdown">
-            <div className="portal-policy-preview__title">
-              <strong>Itemized Revenue Composition</strong>
-              <span>Non-void invoices in selected date range</span>
-            </div>
-            <div className="portal-policy-preview__rows">
-              <span>Room: <strong>{formatMoney(fin.roomRevenue ?? 0, currency)}</strong></span>
-              <span>Services: <strong>{formatMoney(fin.serviceRevenue ?? 0, currency)}</strong></span>
-              <span>Service Charge: <strong>{formatMoney(fin.serviceChargeRevenue ?? 0, currency)}</strong></span>
-              <span>Resort Fee: <strong>{formatMoney(fin.resortFeeRevenue ?? 0, currency)}</strong></span>
-              <span>City Tax: <strong>{formatMoney(fin.cityTaxRevenue ?? 0, currency)}</strong></span>
-              <span>Cancellation Fees: <strong>{formatMoney(fin.cancellationFeeRevenue ?? 0, currency)}</strong></span>
-              <span>Standard Tax: <strong>{formatMoney(fin.taxAmount ?? 0, currency)}</strong></span>
-              <span>Discounts: <strong>−{formatMoney(fin.discountAmount ?? 0, currency)}</strong></span>
-            </div>
-          </div>
-          <Card title="Revenue by month" subtitle="Non-void invoices aggregated by the server">
-            {series.length ? (
-              <div className="portal-chart" aria-label="Monthly revenue chart">
-                {series.map((p) => (
-                  <div className="portal-chart__item" key={p.period}>
-                    <span>{p.period}</span>
-                    <div className="portal-chart__track">
-                      <div
-                        className="portal-chart__bar"
-                        style={{ width: `${Math.max(4, (Number(p.billedRevenue || 0) / maxRev) * 100)}%` }}
-                      />
-                    </div>
-                    <strong>{formatMoney(p.billedRevenue, currency)}</strong>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-muted mb-0">No invoices fall within this date range.</p>
-            )}
-          </Card>
-          <Card title="Folio records" subtitle="Live non-void and settled invoices">
-            {renderInvoiceActionForms()}
-            <Table
-              data={records}
-              loading={loading}
-              error={error}
-              onRetry={refreshAll}
-              columns={tableColumns('invoices')}
-              emptyTitle="No invoices"
-              emptyMessage="No invoices match the current filter."
-            />
-          </Card>
-        </>
-      );
-    }
-
-    if (selectedSection === 'operations') {
-      return (
-        <>
-          <Card title="Housekeeping priorities" subtitle="Assign staff and verify completed room care">
-            <Table
-              data={records}
-              loading={loading}
-              error={error}
-              onRetry={refreshAll}
-              columns={tableColumns('housekeeping')}
-              emptyTitle="No housekeeping tasks"
-              emptyMessage="No housekeeping tasks found."
-            />
-          </Card>
-          <Card title="Maintenance follow-up" subtitle="Open, in-progress, and unverified maintenance tickets">
-            <Table
-              data={secondaryRecords}
-              loading={loading}
-              columns={tableColumns('maintenance')}
-              emptyTitle="No maintenance tickets"
-              emptyMessage="No maintenance tickets found."
-            />
-          </Card>
         </>
       );
     }
@@ -3360,12 +3288,44 @@ const PortalPage = () => {
           actions={
             <div className="portal-table-tools">
               {selectedSection !== 'notifications' && (
-                <input
-                  aria-label="Search records"
-                  placeholder="Search…"
+                <SearchInput
+                  ariaLabel="Search records"
+                  placeholder={selectedSection === 'guests' ? 'Search guests by name, email, or phone…' : 'Search…'}
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
+                  onClear={() => setQuery('')}
                 />
+              )}
+              {selectedSection === 'guests' && user.role === ROLES.SUPER_ADMIN && (
+                <select
+                  aria-label="Filter guests by hotel"
+                  value={guestHotelFilter}
+                  onChange={(e) => {
+                    setGuestHotelFilter(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="all">All hotels</option>
+                  {hotelsList.map((hotel) => (
+                    <option key={hotel.id || hotel._id} value={hotel.id || hotel._id}>
+                      {hotel.name}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {selectedSection === 'guests' && (
+                <select
+                  aria-label="Filter guests by portal account status"
+                  value={guestAccountFilter}
+                  onChange={(e) => {
+                    setGuestAccountFilter(e.target.value);
+                    setPage(1);
+                  }}
+                >
+                  <option value="">All account statuses</option>
+                  <option value="portalAccountCreated">Portal Account Created</option>
+                  <option value="noPortalAccount">No Portal Account</option>
+                </select>
               )}
               {selectedSection === 'notifications' && unreadCount > 0 && (
                 <Button
@@ -3474,6 +3434,18 @@ const PortalPage = () => {
                   />
                   Guest document inspected &amp; verified
                 </label>
+                {hasPermission(user, 'invoices:admin') && (
+                  <label className="portal-toggle">
+                    <input
+                      type="checkbox"
+                      checked={checkInValues.overrideDateCheck}
+                      onChange={(e) =>
+                        setCheckInValues({ ...checkInValues, overrideDateCheck: e.target.checked })
+                      }
+                    />
+                    Override arrival-window date check
+                  </label>
+                )}
               </div>
               <div className="portal-form-actions">
                 <Button type="submit" loading={actionBusy}>
@@ -3486,46 +3458,81 @@ const PortalPage = () => {
             </form>
           )}
 
-          {walkInOpen && selectedSection === 'reservations' && (
+          {walkInOpen && selectedSection === 'reservations' && (() => {
+            const selectedWalkInGuest = (lookupData.guests || []).find(
+              (g) => String(g.id || g._id) === String(walkInValues.guestId)
+            );
+            const walkInNeedsPortalPassword =
+              selectedWalkInGuest && !selectedWalkInGuest.hasPortalAccess;
+
+            return (
             <form className="portal-create-form" onSubmit={submitWalkIn}>
               <div className="portal-create-form__heading">
                 <strong>Walk-in check-in</strong>
-                <span>Registers guest, creates confirmed stay, and completes verified check-in.</span>
+                <span>Search any existing guest across properties or register a new guest with a Guest Portal account, then complete verified check-in.</span>
               </div>
               <div className="portal-form-grid">
-                <label>
-                  First name
-                  <input
+                <div style={{ gridColumn: '1 / -1' }}>
+                  <div className="ls-field__label mb-1" style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
+                    Guest (Search All Properties or Add New Guest) *
+                  </div>
+                  <GuestSelectorField
+                    hotelId={currentHotelId}
+                    value={walkInValues.guestId}
+                    initialGuests={lookupData.guests || []}
                     required
-                    value={walkInValues.firstName}
-                    onChange={(e) => setWalkInValues({ ...walkInValues, firstName: e.target.value })}
+                    disabled={actionBusy}
+                    onSelectGuest={(guestId, guestObj) => {
+                      setWalkInValues((prev) => ({
+                        ...prev,
+                        guestId,
+                        password: '',
+                        ...(guestObj?.idType && !prev.idNumber ? { idType: guestObj.idType } : {}),
+                        ...(guestObj?.idNumber && !prev.idNumber ? { idNumber: guestObj.idNumber } : {}),
+                      }));
+                      if (guestObj) {
+                        setLookupData((prev) => ({
+                          ...prev,
+                          guests: [
+                            guestObj,
+                            ...(prev.guests || []).filter(
+                              (g) => String(g.id || g._id) !== String(guestId)
+                            ),
+                          ],
+                        }));
+                      }
+                    }}
+                    onGuestCreated={(created) => {
+                      const createdId = created?.id || created?._id;
+                      if (!createdId) return;
+                      setLookupData((prev) => ({
+                        ...prev,
+                        guests: [
+                          created,
+                          ...(prev.guests || []).filter(
+                            (g) => String(g.id || g._id) !== String(createdId)
+                          ),
+                        ],
+                      }));
+                    }}
                   />
-                </label>
-                <label>
-                  Last name
-                  <input
+                </div>
+                {walkInNeedsPortalPassword && (
+                  <Input
+                    label="Initial Guest Portal password *"
+                    type="password"
+                    placeholder="Create initial password for existing guest"
+                    autoComplete="new-password"
                     required
-                    value={walkInValues.lastName}
-                    onChange={(e) => setWalkInValues({ ...walkInValues, lastName: e.target.value })}
+                    value={walkInValues.password}
+                    onChange={(e) => setWalkInValues({ ...walkInValues, password: e.target.value })}
                   />
-                </label>
-                <label>
-                  Email
-                  <input
-                    type="email"
-                    required
-                    value={walkInValues.email}
-                    onChange={(e) => setWalkInValues({ ...walkInValues, email: e.target.value })}
-                  />
-                </label>
-                <label>
-                  Phone
-                  <input
-                    type="tel"
-                    value={walkInValues.phone}
-                    onChange={(e) => setWalkInValues({ ...walkInValues, phone: e.target.value })}
-                  />
-                </label>
+                )}
+                {selectedWalkInGuest?.hasPortalAccess && (
+                  <div style={{ gridColumn: '1 / -1' }} className="portal-muted">
+                    This guest already has an active Guest Portal account; their existing password is preserved.
+                  </div>
+                )}
                 <label>
                   Check-out date
                   <input
@@ -3609,7 +3616,8 @@ const PortalPage = () => {
                 </Button>
               </div>
             </form>
-          )}
+            );
+          })()}
 
           {renderInvoiceActionForms()}
 
@@ -3689,15 +3697,29 @@ const PortalPage = () => {
                     ? `Edit ${cleanLabel(editingRecord.collection.replace(/s$/, ''))}`
                     : createOptions[0]}
                 </strong>
-                <span>Validated and persisted via the LuxuryStay API.</span>
+                <span>Validated and persisted via the {brandName} API.</span>
               </div>
               <div className="portal-form-grid">
-                {formFields.map((field) => (
-                  <label key={field[0]}>
-                    {field[1]}
-                    {renderFormInput(field)}
-                  </label>
-                ))}
+                {formFields.map((field) => {
+                  const [fieldName, fieldLabel, fieldType] = field;
+                  if (['guest', 'file', 'file-multiple', 'password'].includes(fieldType)) {
+                    const spanFull = ['guest', 'file-multiple'].includes(fieldType);
+                    return (
+                      <div key={fieldName} style={spanFull ? { gridColumn: '1 / -1' } : undefined}>
+                        <div className="ls-field__label mb-1" style={{ fontWeight: 600, fontSize: 'var(--text-sm)' }}>
+                          {fieldLabel}
+                        </div>
+                        {renderFormInput(field)}
+                      </div>
+                    );
+                  }
+                  return (
+                    <label key={fieldName}>
+                      {fieldLabel}
+                      {renderFormInput(field)}
+                    </label>
+                  );
+                })}
               </div>
               <div className="portal-form-actions">
                 <Button type="submit" loading={actionBusy}>
@@ -3747,9 +3769,9 @@ const PortalPage = () => {
     <div className="portal-shell">
       <aside className={`portal-sidebar ${menuOpen ? 'portal-sidebar--open' : ''}`} aria-label="Portal navigation">
         <div className="portal-brand">
-          <span className="portal-brand__mark">L</span>
+          <span className="portal-brand__mark">{brand?.monogram || 'LS'}</span>
           <span>
-            <strong>LuxuryStay</strong>
+            <strong>{brandName}</strong>
             <small>{config.label}</small>
           </span>
         </div>
@@ -3865,7 +3887,7 @@ const PortalPage = () => {
           <PageHeader eyebrow={`${config.title} workspace`} title={heading[0]} subtitle={heading[1]} />
           {renderSelectedContent()}
           <footer className="portal-footer">
-            LuxuryStay HMS · Connected to live Express &amp; MongoDB API
+            {brandName} HMS · Connected to live Express &amp; MongoDB API
           </footer>
         </div>
       </main>
@@ -3876,6 +3898,28 @@ const PortalPage = () => {
           aria-label="Close navigation"
           className="portal-backdrop"
           onClick={() => setMenuOpen(false)}
+        />
+      )}
+
+      <GuestDetailsModal
+        isOpen={guestDetailsOpen}
+        guest={guestDetails}
+        bookings={guestBookings}
+        loading={guestDetailsLoading}
+        error={guestDetailsError}
+        onClose={() => {
+          setGuestDetailsOpen(false);
+          setGuestDetails(null);
+          setGuestBookings([]);
+          setGuestDetailsError('');
+        }}
+      />
+
+      {printDoc && (
+        <PrintableDocument
+          doc={printDoc}
+          brand={brand}
+          onClose={() => setPrintDoc(null)}
         />
       )}
 

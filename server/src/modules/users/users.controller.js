@@ -29,6 +29,30 @@ const updateMe = async (req, res, next) => {
   }
 };
 
+const uploadMyAvatar = async (req, res, next) => {
+  try {
+    const user = await usersService.uploadMyAvatar(req.user.id, req.file);
+    res.locals.auditTargetId = user.id;
+    res.locals.auditHotelId = user.hotelIds?.[0] || null;
+    res.locals.auditChanges = { after: { avatar: user.avatar } };
+    return success(res, { user }, 'Profile photograph uploaded successfully.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const removeMyAvatar = async (req, res, next) => {
+  try {
+    const user = await usersService.removeMyAvatar(req.user.id);
+    res.locals.auditTargetId = user.id;
+    res.locals.auditHotelId = user.hotelIds?.[0] || null;
+    res.locals.auditChanges = { after: { avatar: null } };
+    return success(res, { user }, 'Profile photograph removed successfully.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const create = async (req, res, next) => {
   try {
     const user = await usersService.createStaffUser(req.body, req.user);
@@ -139,6 +163,8 @@ module.exports = {
   getRoles,
   getMe,
   updateMe,
+  uploadMyAvatar,
+  removeMyAvatar,
   create,
   list,
   getOne,

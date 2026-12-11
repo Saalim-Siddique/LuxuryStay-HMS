@@ -84,12 +84,56 @@ export const unwrapPaginated = (responseBody, collectionKey) => {
   return { items, meta, data };
 };
 
+/**
+ * Fetches all pages for a paginated public listing endpoint.
+ */
+export const fetchAllPages = async (fetchPage, params = {}) => {
+  const first = await fetchPage({ ...params, page: 1, limit: 100 });
+  const totalPages = Number(first?.meta?.totalPages || 1);
+  if (totalPages <= 1) return first;
+
+  const restPages = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, idx) =>
+      fetchPage({ ...params, page: idx + 2, limit: 100 })
+    )
+  );
+  return {
+    ...first,
+    items: [
+      ...(first.items || []),
+      ...restPages.flatMap((res) => res?.items || []),
+    ],
+  };
+};
+
 const api = axios.create({
   baseURL: BASE_URL,
   withCredentials: true,
   headers: { 'Content-Type': 'application/json' },
   timeout: 20000,
 });
+
+const inFlightGetRequests = new Map();
+const axiosGet = api.get.bind(api);
+
+api.get = (url, config = {}) => {
+  if (config.signal || config.cancelToken || config.responseType || config.adapter) {
+    return axiosGet(url, config);
+  }
+
+  const requestUrl = api.getUri({ url, params: config.params });
+  const authorization =
+    config.headers?.Authorization || config.headers?.authorization || getAccessToken() || '';
+  const key = `${authorization}:${requestUrl}`;
+  const existingRequest = inFlightGetRequests.get(key);
+  if (existingRequest) return existingRequest;
+
+  const request = axiosGet(url, config).finally(() => {
+    if (inFlightGetRequests.get(key) === request) inFlightGetRequests.delete(key);
+  });
+  inFlightGetRequests.set(key, request);
+  return request;
+};
 
 const AUTH_NO_REFRESH_PATHS = [
   '/auth/refresh',

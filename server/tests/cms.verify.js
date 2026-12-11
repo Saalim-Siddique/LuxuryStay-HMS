@@ -2,24 +2,24 @@
 
 /**
  * End-to-end verification suite for the LuxuryStay CMS.
- * Runs against an isolated throwaway MongoDB database and temporary local upload dir.
+ * Runs against an isolated throwaway MongoDB database with media uploads disabled.
  * Never touches server/.env or any production database.
  */
 
 const assert = require('assert');
-const fs = require('fs');
 const http = require('http');
-const os = require('os');
-const path = require('path');
 const mongoose = require('mongoose');
 const CmsSiteConfig = require('../src/modules/cms/cmsSiteConfig.model');
 const CmsContentItem = require('../src/modules/cms/cmsContentItem.model');
-const { buildDefaultGlobalContentItems } = require('../src/modules/cms/cms.defaults');
+const MediaAsset = require('../src/modules/cms/cmsMedia.model');
+const {
+  buildDefaultGlobalContentItems,
+  buildDefaultGlobalSiteConfig,
+} = require('../src/modules/cms/cms.defaults');
 const { CMS_SCOPE } = require('../src/config/constants');
 
 const TEST_MONGO_URI =
   process.env.VERIFY_MONGO_URI || 'mongodb://127.0.0.1:27017/luxurystay_cms_verify';
-const TEMP_UPLOAD_DIR = path.join(os.tmpdir(), `luxurystay_cms_uploads_${Date.now()}`);
 
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = TEST_MONGO_URI;
@@ -27,10 +27,8 @@ process.env.JWT_ACCESS_SECRET = 'verify_cms_access_secret_key_at_least_32_chars_
 process.env.JWT_REFRESH_SECRET = 'verify_cms_refresh_secret_key_at_least_32_chars_long';
 process.env.COOKIE_SECRET = 'verify_cms_cookie_secret_key_32_chars';
 process.env.BCRYPT_SALT_ROUNDS = '10';
-process.env.API_RATE_LIMIT_MAX = '10000';
-process.env.AUTH_RATE_LIMIT_MAX = '1000';
-process.env.MEDIA_STORAGE_PROVIDER = 'local';
-process.env.UPLOAD_LOCAL_DIR = TEMP_UPLOAD_DIR;
+process.env.LOGIN_RATE_LIMIT_MAX = '1000';
+process.env.MEDIA_STORAGE_PROVIDER = 'disabled';
 process.env.SUPER_ADMIN_EMAIL = 'superadmin.cms@luxurystay.test';
 process.env.SUPER_ADMIN_PASSWORD = 'VerifySuperPassword!2026';
 process.env.SUPER_ADMIN_NAME = 'Verify Super Admin';
@@ -121,8 +119,8 @@ const runSuite = async () => {
   );
   assert.strictEqual(
     await CmsContentItem.countDocuments({ scope: CMS_SCOPE.GLOBAL }),
-    buildDefaultGlobalContentItems().length,
-    'Concurrent CMS seeding must create one record for each default item'
+    0,
+    'CMS bootstrap must not create database-driven global homepage content items'
   );
 
   const defaultItems = buildDefaultGlobalContentItems();
@@ -151,8 +149,8 @@ const runSuite = async () => {
   await seedDefaultCms();
   assert.strictEqual(
     await CmsContentItem.countDocuments({ scope: CMS_SCOPE.GLOBAL }),
-    defaultItems.length,
-    'A partial legacy seed with random IDs must be completed'
+    1,
+    'CMS bootstrap must preserve legacy global content without generating additional items'
   );
   assert.strictEqual(
     (await CmsContentItem.findById(legacyItem._id)).title,
@@ -175,18 +173,42 @@ const runSuite = async () => {
   const publicSite1 = await request('GET', '/cms/public/site');
   assert.strictEqual(publicSite1.status, 200);
   assert.ok(publicSite1.body.data.siteConfig.brand.name === 'LuxuryStay');
-  assert.ok(publicSite1.body.data.contentByType.experience.length >= 4);
-  assert.ok(publicSite1.body.data.contentByType.offer.length >= 3);
-  console.log('  [PASS] 1. Default CMS seeded and readable publicly');
+  assert.deepStrictEqual(publicSite1.body.data.contentByType.experience, []);
+  assert.deepStrictEqual(publicSite1.body.data.contentByType.offer, []);
+  assert.deepStrictEqual(publicSite1.body.data.contentByType.testimonial, []);
+  console.log('  [PASS] 1. Homepage config is public without database-generated content items');
 
   // 2. Global Draft -> Preview -> Publish -> Unpublish isolation
   const originalTitle = publicSite1.body.data.siteConfig.brand.name;
+  const homepageDefaults = buildDefaultGlobalSiteConfig().sections;
   const draftSaveRes = await request('PUT', '/cms/config/global/draft', {
     token: superToken,
-    body: { draftData: { brand: { name: 'LuxuryStay Draft Test' } } },
+    body: {
+      draftData: {
+        brand: { name: 'LuxuryStay Draft Test' },
+        sections: [
+          {
+            id: 'hero',
+            type: 'replaced',
+            order: 99,
+            isVisible: false,
+            title: 'CMS Hero Heading',
+            image: 'https://example.test/unapproved.jpg',
+          },
+          { id: 'unexpected-section', type: 'hero', title: 'Not a homepage section' },
+        ],
+      },
+    },
   });
   assert.strictEqual(draftSaveRes.status, 200);
   assert.strictEqual(draftSaveRes.body.data.config.hasUnpublishedChanges, true);
+  const savedSections = draftSaveRes.body.data.config.draftData.sections;
+  assert.deepStrictEqual(savedSections.map((section) => section.id), homepageDefaults.map((section) => section.id));
+  assert.strictEqual(savedSections[0].title, 'CMS Hero Heading');
+  assert.strictEqual(savedSections[0].type, 'hero');
+  assert.strictEqual(savedSections[0].order, 0);
+  assert.strictEqual(savedSections[0].isVisible, true);
+  assert.strictEqual(savedSections[0].image, '');
 
   // Public & unauthenticated preview MUST still see published title
   const pubDuringDraft = await request('GET', '/cms/public/site');
@@ -199,12 +221,14 @@ const runSuite = async () => {
   const adminPreview = await request('GET', '/cms/public/site?preview=draft', { token: superToken });
   assert.strictEqual(adminPreview.body.data.previewMode, true);
   assert.strictEqual(adminPreview.body.data.siteConfig.brand.name, 'LuxuryStay Draft Test');
+  assert.strictEqual(adminPreview.body.data.siteConfig.sections[0].title, 'CMS Hero Heading');
 
   // Publish makes it live
   const pubRes = await request('POST', '/cms/config/global/publish', { token: superToken });
   assert.strictEqual(pubRes.status, 200);
   const pubAfter = await request('GET', '/cms/public/site');
   assert.strictEqual(pubAfter.body.data.siteConfig.brand.name, 'LuxuryStay Draft Test');
+  assert.strictEqual(pubAfter.body.data.siteConfig.sections[0].title, 'CMS Hero Heading');
 
   // Re-seeding must NOT overwrite admin changes
   await seedDefaultCms();
@@ -306,17 +330,24 @@ const runSuite = async () => {
     token: hotelAdminAToken,
     fields: { scope: 'hotel', hotelId: hotelA.id, tags: 'hotel,hero', alt: 'Alpha Lobby' },
   });
-  assert.strictEqual(uploadRes.status, 201);
-  const asset = uploadRes.body.data.media[0];
-  assert.ok(asset.url.includes('/uploads/'));
+  assert.strictEqual(uploadRes.status, 503);
+  assert.match(uploadRes.body.message, /Cloudinary image storage is not configured/);
+
+  const asset = await MediaAsset.create({
+    scope: CMS_SCOPE.HOTEL,
+    hotelId: hotelA.id,
+    provider: 'cloudinary',
+    url: 'https://res.cloudinary.com/luxurystay-verify/image/upload/cms-verify/lobby.png',
+    publicId: 'cms-verify/lobby',
+    originalName: 'lobby.png',
+  });
 
   const replaceRes = await uploadForm(`/cms/media/${asset.id}/replace`, {
     token: hotelAdminAToken,
     fileField: 'image',
     fields: { alt: 'Alpha Lobby Replaced' },
   });
-  assert.strictEqual(replaceRes.status, 200);
-  assert.strictEqual(replaceRes.body.data.media.alt, 'Alpha Lobby Replaced');
+  assert.strictEqual(replaceRes.status, 503);
 
   // Hotel Admin A cannot upload to global or Hotel B
   const unauthGlobalUpload = await uploadForm('/cms/media/upload', {
@@ -324,7 +355,7 @@ const runSuite = async () => {
     fields: { scope: 'global' },
   });
   assert.strictEqual(unauthGlobalUpload.status, 403);
-  console.log('  [PASS] 4. Media upload, signature validation, replace, and scope isolation verified');
+  console.log('  [PASS] 4. Invalid images are rejected, Cloudinary is required, and media scope isolation is enforced');
 
   // 6. Hotel Config, Content Items CRUD/Publish/Reorder, Hotel/RoomType Gallery Sync & Public View
   const hotelDraftRes = await request('PUT', `/cms/config/hotel/${hotelA.id}/draft`, {
@@ -388,14 +419,14 @@ const runSuite = async () => {
     body: {
       tagline: 'Peaceful lakeside stay',
       media: [
-        { url: asset.url, publicId: asset.publicId, alt: 'First', isPrimary: false, order: 0 },
+        { mediaId: asset.id, url: asset.url, publicId: asset.publicId, alt: 'First', isPrimary: true, order: 0 },
         { url: 'https://example.com/primary.jpg', alt: 'Second Primary', isPrimary: true, order: 1 },
       ],
     },
   });
   assert.strictEqual(hotelUpdate.status, 200);
-  assert.strictEqual(hotelUpdate.body.data.hotel.coverImage, 'https://example.com/primary.jpg');
-  assert.strictEqual(hotelUpdate.body.data.hotel.images.length, 2);
+  assert.strictEqual(hotelUpdate.body.data.hotel.coverImage, asset.url);
+  assert.deepStrictEqual(hotelUpdate.body.data.hotel.images, [asset.url]);
 
   // RoomType CMS fields & gallery sync
   const rtRes = await request('POST', '/room-types', {
@@ -409,16 +440,16 @@ const runSuite = async () => {
       floorRange: 'Floor 4',
       maxOccupancy: 3,
       basePrice: 450,
-      media: [{ url: asset.url, alt: 'Suite Photo', isPrimary: true, order: 0 }],
+      media: [{ mediaId: asset.id, url: asset.url, publicId: asset.publicId, alt: 'Suite Photo', isPrimary: true, order: 0 }],
     },
   });
   assert.strictEqual(rtRes.status, 201);
   assert.strictEqual(rtRes.body.data.roomType.slug, 'lakeview-corner-suite');
   assert.strictEqual(rtRes.body.data.roomType.coverImage, asset.url);
 
-  // Delete media asset cleanup
+  // Referenced assets cannot be physically deleted.
   const delMedia = await request('DELETE', `/cms/media/${asset.id}`, { token: hotelAdminAToken });
-  assert.strictEqual(delMedia.status, 200);
+  assert.strictEqual(delMedia.status, 409);
 
   const defaultItem = await CmsContentItem.findOne({
     scope: CMS_SCOPE.GLOBAL,
@@ -474,5 +505,4 @@ runSuite()
       await mongoose.connection.dropDatabase().catch(() => {});
       await mongoose.disconnect().catch(() => {});
     }
-    await fs.promises.rm(TEMP_UPLOAD_DIR, { recursive: true, force: true }).catch(() => {});
   });

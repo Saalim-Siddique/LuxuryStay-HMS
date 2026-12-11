@@ -1,5 +1,7 @@
 import { useEffect } from 'react';
-import useCms from '../../hooks/useCms';
+import { useBrand } from '../../context/BrandContext';
+import { getImageUrl } from '../../utils/publicHelpers';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
 
 const setMetaTag = (attr, key, content) => {
   if (!content) return;
@@ -13,16 +15,17 @@ const setMetaTag = (attr, key, content) => {
 };
 
 /**
- * SeoHead – Dynamically updates document.title, meta description, OpenGraph tags, and favicon from CMS.
+ * SeoHead – Applies metadata for the active public or workspace page using centralized brand settings.
  */
 const SeoHead = ({ title = '', description = '', ogImage = '' }) => {
-  const { siteConfig } = useCms();
+  const { brand } = useBrand();
 
   useEffect(() => {
-    const seo = siteConfig?.seo || {};
-    const finalTitle = title || seo.defaultTitle || 'LuxuryStay — Hotels & Resorts';
-    const finalDesc = description || seo.defaultDescription || '';
-    const finalImage = ogImage || seo.ogImage || '';
+    const seo = STATIC_SITE_CONFIG.seo;
+    const brandName = brand?.brandName || STATIC_SITE_CONFIG.brand.name;
+    const finalTitle = title || `${brandName} — Hotels & Resorts`;
+    const finalDesc = description || seo.defaultDescription;
+    const finalImage = getImageUrl(ogImage);
 
     document.title = finalTitle;
     if (finalDesc) {
@@ -32,14 +35,16 @@ const SeoHead = ({ title = '', description = '', ogImage = '' }) => {
     setMetaTag('property', 'og:title', finalTitle);
     if (finalImage) {
       setMetaTag('property', 'og:image', finalImage);
+    } else {
+      document.querySelector('meta[property="og:image"]')?.remove();
     }
 
-    const faviconUrl = siteConfig?.brand?.faviconUrl;
+    const faviconUrl = STATIC_SITE_CONFIG.brand.faviconUrl;
     if (faviconUrl) {
       const iconLink = document.querySelector('link[rel="icon"]');
       if (iconLink) iconLink.setAttribute('href', faviconUrl);
     }
-  }, [title, description, ogImage, siteConfig]);
+  }, [brand?.brandName, title, description, ogImage]);
 
   return null;
 };

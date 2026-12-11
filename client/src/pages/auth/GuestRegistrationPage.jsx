@@ -3,13 +3,15 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import Button from '../../components/common/Button';
 import { useAuth } from '../../context/AuthContext';
-import useCms from '../../hooks/useCms';
 import { ROLE_DEFAULT_PATH } from '../../utils/constants';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
+import Input from '../../components/forms/Input';
+import { useBrand } from '../../context/BrandContext';
 
 const GuestRegistrationPage = () => {
   const { user, loading, registerGuest } = useAuth();
-  const { siteConfig } = useCms();
-  const authCopy = siteConfig?.pageCopy?.authPages || {};
+  const { brand } = useBrand();
+  const authCopy = STATIC_SITE_CONFIG.pageCopy.authPages;
   const navigate = useNavigate();
   const [values, setValues] = useState({
     firstName: '',
@@ -55,7 +57,7 @@ const GuestRegistrationPage = () => {
         password,
         ...(phone ? { phone } : {}),
       });
-      toast.success(`Welcome to LuxuryStay, ${profile.firstName || firstName}.`);
+      toast.success(`Welcome to ${brand.brandName || 'LuxuryStay'}, ${profile.firstName || firstName}.`);
       navigate(ROLE_DEFAULT_PATH[profile.role] || '/guest', { replace: true });
     } catch (submitError) {
       const message = submitError?.message || 'Unable to create your guest account.';
@@ -69,7 +71,7 @@ const GuestRegistrationPage = () => {
   return (
     <main className="demo-login">
       <div className="demo-login__brand">
-        <span className="ls-eyebrow">{authCopy.brandEyebrow || 'LuxuryStay Hospitality'}</span>
+        <span className="ls-eyebrow">{brand.brandName || authCopy.brandEyebrow || 'LuxuryStay Hospitality'}</span>
         <h1>{authCopy.registerHeadline || 'A simpler way to manage your stay.'}</h1>
         <p>{authCopy.registerSubtext || 'Create your guest account to view bookings, invoices, service requests, and reviews.'}</p>
         <Link to="/" className="demo-login__back">← Return to the hotel collection</Link>
@@ -77,7 +79,7 @@ const GuestRegistrationPage = () => {
       <div className="demo-login__panel">
         <span className="ls-eyebrow">Guest workspace</span>
         <h2>Create a guest account</h2>
-        <p className="text-muted">Register with your details to access your personal LuxuryStay guest portal.</p>
+        <p className="text-muted">Register with your details to access your personal {brand.brandName || 'LuxuryStay'} guest portal.</p>
         <form onSubmit={submit} className="demo-login__form" noValidate>
           <label htmlFor="register-first-name">First name</label>
           <input
@@ -118,14 +120,14 @@ const GuestRegistrationPage = () => {
             value={values.phone}
             onChange={(event) => setValues({ ...values, phone: event.target.value })}
           />
-          <label htmlFor="register-password">Password</label>
-          <input
+          <Input
             id="register-password"
+            label="Password"
             type="password"
             autoComplete="new-password"
             required
             disabled={busy}
-            placeholder="8+ characters with letters and numbers"
+            placeholder="Enter your password"
             value={values.password}
             onChange={(event) => setValues({ ...values, password: event.target.value })}
           />

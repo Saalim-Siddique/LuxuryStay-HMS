@@ -5,7 +5,7 @@ const { Router } = require('express');
 const controller = require('./guests.controller');
 const { verifyToken, requireGuestSession } = require('../../middleware/auth.middleware');
 const { requireGuestScope } = require('../../middleware/guestScope.middleware');
-const { requirePermission } = require('../../middleware/role.middleware');
+const { requirePermission, requireAnyPermission } = require('../../middleware/role.middleware');
 const { requireHotelAccess } = require('../../middleware/hotelScope.middleware');
 const { validate } = require('../../middleware/validate');
 const { auditLogger } = require('../../middleware/auditLogger');
@@ -38,8 +38,14 @@ router.get('/me/bookings', requireGuestSession, requireGuestScope, historyQueryV
 router.get('/me/payments', requireGuestSession, requireGuestScope, historyQueryValidator, validate, controller.getMyPayments);
 router.get('/me/invoices', requireGuestSession, requireGuestScope, historyQueryValidator, validate, controller.getMyInvoices);
 
-// ── Staff guest management (hotel-scoped; housekeeping denied) ───────────────
-router.get('/search', requirePermission(PERMISSIONS.GUEST_READ), listGuestsValidator, validate, controller.list);
+// ── Staff guest lookup & management ──────────────────────────────────────────
+router.get(
+  '/search',
+  requireAnyPermission(PERMISSIONS.GUEST_READ, PERMISSIONS.BOOKING_WRITE),
+  listGuestsValidator,
+  validate,
+  controller.searchGlobal
+);
 router.get('/', requirePermission(PERMISSIONS.GUEST_READ), listGuestsValidator, validate, controller.list);
 
 router.post(

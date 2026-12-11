@@ -1,9 +1,7 @@
 'use strict';
 
 /**
- * Root API router – aggregates all module route files.
- * Only modules implemented for the current phase are mounted; remaining
- * modules stay commented until their phase lands.
+ * Root API router – aggregates all v1 domain module routers.
  */
 const { Router } = require('express');
 const mongoose = require('mongoose');

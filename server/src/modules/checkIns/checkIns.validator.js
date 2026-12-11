@@ -70,9 +70,24 @@ const walkInCheckInValidator = [
   body('hotelId').optional().isMongoId().withMessage('Invalid hotelId.'),
   body('guestId').optional().isMongoId().withMessage('Invalid guestId.'),
   body('guest').optional().isObject().withMessage('guest must be an object.'),
+  body('password')
+    .optional({ values: 'null' })
+    .isString()
+    .isLength({ min: 8, max: 128 })
+    .matches(/[A-Za-z]/)
+    .matches(/\d/)
+    .withMessage('Guest portal password must be at least 8 characters and include a letter and a number.'),
   body('guest.firstName').if(body('guest').exists()).notEmpty().isString().trim().isLength({ max: 60 }),
   body('guest.lastName').if(body('guest').exists()).notEmpty().isString().trim().isLength({ max: 60 }),
   body('guest.email').if(body('guest').exists()).isEmail().withMessage('Valid guest email is required.'),
+  body('guest.password')
+    .if(body('guest').exists())
+    .optional({ values: 'null' })
+    .isString()
+    .isLength({ min: 8, max: 128 })
+    .matches(/[A-Za-z]/)
+    .matches(/\d/)
+    .withMessage('Guest portal password must be at least 8 characters and include a letter and a number.'),
   body().custom((value) => {
     if (!value?.guestId && !value?.guest) {
       throw new Error('Either guestId or guest details object is required.');

@@ -33,6 +33,15 @@ const listPublic = async (req, res, next) => {
   }
 };
 
+const listPublicCities = async (req, res, next) => {
+  try {
+    const cities = await hotelsService.getPublicHotelCities();
+    return success(res, { cities }, 'Registered hotel cities retrieved.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getBySlugPublic = async (req, res, next) => {
   try {
     const hotel = await hotelsService.getPublicHotelBySlug(req.params.slug);
@@ -77,6 +86,30 @@ const updateStatus = (explicitStatus = null) => async (req, res, next) => {
   }
 };
 
+const uploadCover = async (req, res, next) => {
+  try {
+    const hotel = await hotelsService.uploadHotelCover(req.params.id, req.file, req.user);
+    res.locals.auditTargetId = hotel.id;
+    res.locals.auditHotelId = hotel.id;
+    res.locals.auditChanges = { after: { coverImage: hotel.coverImage, media: hotel.media } };
+    return success(res, { hotel }, 'Hotel cover image uploaded successfully.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const removeCover = async (req, res, next) => {
+  try {
+    const hotel = await hotelsService.removeHotelCover(req.params.id, req.user);
+    res.locals.auditTargetId = hotel.id;
+    res.locals.auditHotelId = hotel.id;
+    res.locals.auditChanges = { after: { coverImage: null, media: [] } };
+    return success(res, { hotel }, 'Hotel cover image removed successfully.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getSettings = async (req, res, next) => {
   try {
     const settings = await hotelsService.getHotelSettings(req.params.id, req.user);
@@ -102,9 +135,12 @@ module.exports = {
   create,
   list,
   listPublic,
+  listPublicCities,
   getBySlugPublic,
   getOne,
   update,
+  uploadCover,
+  removeCover,
   updateStatus,
   getSettings,
   updateSettings,

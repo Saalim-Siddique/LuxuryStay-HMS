@@ -1,16 +1,17 @@
 import { Toaster } from 'react-hot-toast';
 import { AuthProvider } from './context/AuthContext';
 import { HotelProvider } from './context/HotelContext';
-import { CmsProvider } from './context/CmsContext';
+import { BrandProvider } from './context/BrandContext';
 import AppRouter from './routes/index';
 
 const App = () => {
   return (
     <AuthProvider>
       <HotelProvider>
-        <CmsProvider>
+        <BrandProvider>
           <AppRouter />
-          <Toaster
+        </BrandProvider>
+        <Toaster
           position="top-right"
           toastOptions={{
             duration: 4000,
@@ -28,7 +29,6 @@ const App = () => {
             },
           }}
         />
-        </CmsProvider>
       </HotelProvider>
     </AuthProvider>
   );

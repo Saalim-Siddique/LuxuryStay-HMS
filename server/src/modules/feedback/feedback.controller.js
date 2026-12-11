@@ -33,7 +33,10 @@ const list = async (req, res, next) => {
 
 const listPublic = async (req, res, next) => {
   try {
-    const result = await feedbackService.listPublicFeedback(req.params.hotelId, req.query);
+    const result = await feedbackService.listPublicFeedback(
+      req.params.hotelId || null,
+      req.query
+    );
     return paginated(
       res,
       {

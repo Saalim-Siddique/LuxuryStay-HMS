@@ -21,6 +21,18 @@ const userService = {
     const { data } = await api.patch('/users/me', payload);
     return data?.data?.user || null;
   },
+  uploadAvatar: async (file) => {
+    const formData = new FormData();
+    formData.append('image', file);
+    const { data } = await api.post('/users/me/avatar', formData, {
+      headers: { 'Content-Type': 'multipart/form-data' },
+    });
+    return data?.data?.user || null;
+  },
+  removeAvatar: async () => {
+    const { data } = await api.delete('/users/me/avatar');
+    return data?.data?.user || null;
+  },
   create: async (payload) => {
     const { data } = await api.post('/users', payload);
     return data?.data?.user || null;

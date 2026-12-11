@@ -1,7 +1,7 @@
 import { FiCalendar } from 'react-icons/fi';
 import { Input, Badge } from '../index';
 import { calcNights } from '../../utils/formatters';
-import { TODAY_ISO, toIsoDate } from '../../data/public';
+import { TODAY_ISO, toIsoDate } from '../../utils/publicHelpers';
 
 /**
  * DateRangeSelector – Accessible check-in / check-out pair with built-in date validation and night count.

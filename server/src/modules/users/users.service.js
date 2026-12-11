@@ -1,7 +1,6 @@
 'use strict';
 
 const User = require('./users.model');
-const Guest = require('../guests/guests.model');
 const Hotel = require('../hotels/hotels.model');
 const RefreshToken = require('../auth/auth.model');
 const AppError = require('../../utils/AppError');
@@ -20,6 +19,8 @@ const {
 } = require('../../config/constants');
 const { paginate, buildSort } = require('../../utils/pagination');
 const { escapeRegex, parseBooleanQuery, assertObjectId } = require('../../utils/queryHelpers');
+const { normalizeCloudinaryImageUrl } = require('../../utils/imagePolicy');
+const { uploadImageFile, deleteStoredImage } = require('../../utils/mediaStorage');
 
 const USER_ALLOWED_SORT_FIELDS = ['fullName', 'email', 'role', 'lastLogin', 'createdAt', 'updatedAt'];
 
@@ -47,13 +48,37 @@ const normalizePermissionGroups = (groups = []) =>
 const normalizeCustomPermissions = (perms = []) =>
   [...new Set((Array.isArray(perms) ? perms : []).filter((p) => STAFF_GRANTABLE_PERMISSIONS.includes(p)))];
 
+const loadHotelsMapForUsers = async (users = []) => {
+  const allHotelIds = [...new Set(users.flatMap((u) => normalizeHotelIdList(u?.hotelIds)))];
+  if (allHotelIds.length === 0) return new Map();
+  const docs = await Hotel.find({ _id: { $in: allHotelIds } })
+    .select('_id name slug address')
+    .lean();
+  return new Map(
+    docs.map((h) => [
+      String(h._id),
+      {
+        id: String(h._id),
+        name: h.name,
+        slug: h.slug || null,
+        city: h.address?.city || null,
+      },
+    ])
+  );
+};
+
 /**
  * presentStaffUser – the only shape staff account data leaves the API in.
  * Deliberately matches the fields used by client/src/context/AuthContext.jsx.
  */
-const presentStaffUser = (user) => {
+const presentStaffUser = (user, hotelsById = null) => {
   const id = String(user._id || user.id);
   const hotelIds = normalizeHotelIdList(user.hotelIds);
+  const hotels = hotelsById
+    ? hotelIds.map((hid) => hotelsById.get(hid)).filter(Boolean)
+    : Array.isArray(user.hotels)
+      ? user.hotels
+      : [];
   const normalized = normalizeRoleAndGroups(user);
   const permissions = resolveUserPermissions(user);
   const permissionGroups = normalized.role === ROLES.STAFF ? normalized.permissionGroups : [];
@@ -67,7 +92,7 @@ const presentStaffUser = (user) => {
     email: user.email,
     username: user.username || null,
     phone: user.phone || null,
-    avatar: user.avatar || null,
+    avatar: normalizeCloudinaryImageUrl(user.avatar) || null,
     role: normalized.role,
     roleLabel: ROLE_LABELS[normalized.role] || normalized.role,
     permissionGroups,
@@ -77,6 +102,7 @@ const presentStaffUser = (user) => {
     customPermissions,
     permissions,
     hotelIds,
+    hotels,
     isActive: user.isActive !== false,
     lastLogin: user.lastLogin || null,
     avatarInitials: initials(user.fullName),
@@ -96,7 +122,10 @@ const findStaffByIdentifier = (identifier) => {
   const normalized = normalizeIdentifier(identifier);
   if (!normalized) return null;
 
-  return User.findOne({ $or: [{ email: normalized }, { username: normalized }] })
+  return User.findOne({
+    role: { $in: STAFF_ROLES },
+    $or: [{ email: normalized }, { username: normalized }],
+  })
     .select('+passwordHash +tokenVersion');
 };
 
@@ -192,11 +221,11 @@ const resolveAndValidateHotels = async ({ rawHotelIds, rawHotelId, actor, requir
 const assertUniqueEmailAndUsername = async ({ email, username, excludeUserId = null }) => {
   if (email) {
     const normalizedEmail = normalizeIdentifier(email);
-    const [staffDup, guestDup] = await Promise.all([
-      User.exists({ email: normalizedEmail, ...(excludeUserId ? { _id: { $ne: excludeUserId } } : {}) }),
-      Guest.exists({ email: normalizedEmail }),
-    ]);
-    if (staffDup || guestDup) {
+    const staffDup = await User.exists({
+      email: normalizedEmail,
+      ...(excludeUserId ? { _id: { $ne: excludeUserId } } : {}),
+    });
+    if (staffDup) {
       throw new AppError('An account with that email address already exists.', 409, [
         { field: 'email', message: 'This email address is already registered.' },
       ]);
@@ -205,11 +234,11 @@ const assertUniqueEmailAndUsername = async ({ email, username, excludeUserId = n
 
   if (username) {
     const normalizedUsername = normalizeIdentifier(username);
-    const [staffDup, guestDup] = await Promise.all([
-      User.exists({ username: normalizedUsername, ...(excludeUserId ? { _id: { $ne: excludeUserId } } : {}) }),
-      Guest.exists({ username: normalizedUsername }),
-    ]);
-    if (staffDup || guestDup) {
+    const staffDup = await User.exists({
+      username: normalizedUsername,
+      ...(excludeUserId ? { _id: { $ne: excludeUserId } } : {}),
+    });
+    if (staffDup) {
       throw new AppError('That username is already taken.', 409, [
         { field: 'username', message: 'This username is already taken.' },
       ]);
@@ -272,7 +301,7 @@ const createStaffUser = async (payload, actor) => {
     customPermissions,
     hotelIds,
     phone: payload.phone ?? null,
-    avatar: payload.avatar ?? null,
+    avatar: normalizeCloudinaryImageUrl(payload.avatar) || null,
     isActive: payload.isActive !== undefined ? Boolean(payload.isActive) : true,
     createdBy: actor.id,
   });
@@ -332,8 +361,9 @@ const listStaffUsers = async (query, actor) => {
     User.countDocuments(filter),
   ]);
 
+  const hotelsById = await loadHotelsMapForUsers(users);
   return {
-    users: users.map(presentStaffUser),
+    users: users.map((u) => presentStaffUser(u, hotelsById)),
     page,
     limit,
     totalCount,
@@ -356,22 +386,52 @@ const getStaffUserById = async (userId, actor) => {
     }
   }
 
-  return presentStaffUser(user);
+  const hotelsById = await loadHotelsMapForUsers([user]);
+  return presentStaffUser(user, hotelsById);
 };
 
 const updateMyProfile = async (actorId, payload) => {
   const user = await User.findById(actorId);
   if (!user) throw new AppError('Staff account not found.', 404);
 
-  const before = presentStaffUser(user);
+  const hotelsById = await loadHotelsMapForUsers([user]);
+  const before = presentStaffUser(user, hotelsById);
 
   if (payload.fullName !== undefined) user.fullName = payload.fullName;
   if (payload.phone !== undefined) user.phone = payload.phone;
-  if (payload.avatar !== undefined) user.avatar = payload.avatar;
+  if (payload.avatar !== undefined) {
+    user.avatar = normalizeCloudinaryImageUrl(payload.avatar) || null;
+  }
 
   await user.save();
-  const after = presentStaffUser(user);
+  const after = presentStaffUser(user, hotelsById);
   return { user: after, before, after };
+};
+
+const uploadMyAvatar = async (actorId, file) => {
+  const user = await User.findById(actorId);
+  if (!user) throw new AppError('Staff account not found.', 404);
+  if (!file) throw new AppError('Profile photograph file is required.', 422);
+
+  const uploaded = await uploadImageFile(file, {
+    folder: `staff/${String(user._id)}/avatar`,
+  });
+  user.avatar = uploaded.url;
+  await user.save();
+
+  const hotelsById = await loadHotelsMapForUsers([user]);
+  return presentStaffUser(user, hotelsById);
+};
+
+const removeMyAvatar = async (actorId) => {
+  const user = await User.findById(actorId);
+  if (!user) throw new AppError('Staff account not found.', 404);
+
+  user.avatar = null;
+  await user.save();
+
+  const hotelsById = await loadHotelsMapForUsers([user]);
+  return presentStaffUser(user, hotelsById);
 };
 
 const updateStaffUser = async (userId, payload, actor) => {
@@ -441,7 +501,9 @@ const updateStaffUser = async (userId, payload, actor) => {
     user.username = payload.username ? normalizeIdentifier(payload.username) : undefined;
   }
   if (payload.phone !== undefined) user.phone = payload.phone;
-  if (payload.avatar !== undefined) user.avatar = payload.avatar;
+  if (payload.avatar !== undefined) {
+    user.avatar = normalizeCloudinaryImageUrl(payload.avatar) || null;
+  }
 
   if (payload.isActive !== undefined) {
     const nextActive = Boolean(payload.isActive);
@@ -617,6 +679,8 @@ module.exports = {
   listStaffUsers,
   getStaffUserById,
   updateMyProfile,
+  uploadMyAvatar,
+  removeMyAvatar,
   updateStaffUser,
   assignUserRole,
   assignUserPermissions,

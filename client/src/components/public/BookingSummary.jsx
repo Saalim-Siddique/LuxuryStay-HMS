@@ -1,10 +1,7 @@
 import { FiCalendar, FiCheckCircle, FiInfo, FiMapPin, FiUsers } from 'react-icons/fi';
-import { Badge } from '../index';
-import {
-  FALLBACK_HOTEL_IMAGE,
-  applyImageFallback,
-  formatHotelLocation,
-} from '../../utils/publicHelpers';
+import { Badge, ManagedImage } from '../index';
+import { useBrand } from '../../context/BrandContext';
+import { formatHotelLocation } from '../../utils/publicHelpers';
 import { formatCurrency, formatDate } from '../../utils/formatters';
 
 /**
@@ -21,6 +18,7 @@ const BookingSummary = ({
   loading = false,
   className = '',
 }) => {
+  const { brand } = useBrand();
   if (!hotel || !room) return null;
 
   const currency = pricing?.currency || hotel.currency || 'USD';
@@ -48,12 +46,21 @@ const BookingSummary = ({
       </div>
 
       <div className="ls-public-summary-hotel">
-        <img
-          src={hotel.coverImage || FALLBACK_HOTEL_IMAGE}
-          alt={hotel.name}
-          className="ls-public-summary-hotel__thumb"
-          onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-        />
+        {(room.coverImage || hotel.coverImage) ? (
+          <ManagedImage
+            src={room.coverImage || hotel.coverImage}
+            alt={room.name || hotel.name}
+            className="ls-public-summary-hotel__thumb"
+          />
+        ) : (
+          <div
+            className="ls-public-summary-hotel__thumb d-flex align-items-center justify-content-center border"
+            style={{ backgroundColor: 'var(--color-ivory-100, #f5f2eb)', color: 'var(--text-muted)', fontSize: '0.68rem' }}
+            aria-hidden="true"
+          >
+            No photo
+          </div>
+        )}
         <div className="min-w-0">
           <h3 className="font-display mb-1" style={{ fontSize: '1.15rem', color: 'var(--color-navy)' }}>
             {hotel.name}
@@ -193,7 +200,7 @@ const BookingSummary = ({
         </div>
         <div className="d-flex align-items-start gap-2">
           <FiInfo size={14} className="text-slate flex-shrink-0 mt-1" aria-hidden="true" />
-          <span>Pricing is calculated authoritatively by the LuxuryStay reservation server.</span>
+          <span>Pricing is calculated authoritatively by the {brand?.brandName || 'LuxuryStay'} reservation server.</span>
         </div>
       </div>
     </aside>

@@ -1,7 +1,7 @@
 # Phase 7 — Remaining QA and Production Readiness Verification
 
 **Date:** 2026-12-06
-**Status:** Incomplete / Blocked (do NOT mark Phase 7 complete until MongoDB Atlas verification succeeds against production Atlas URI)
+**Status:** Local verification complete; MongoDB Atlas and production verification deferred until explicitly requested.
 
 ---
 
@@ -93,3 +93,87 @@ Replaced the previously unintegrated/ambiguous fee stubs with a fully configurab
 - **Production blockers:**
   1. `server/.env` `MONGODB_URI` placeholder prevents booting against Atlas; MongoDB Atlas transaction & health verification remain unexecuted.
   2. Manual end-to-end UI walkthrough of the newly added Pricing & Tax Policy configuration, public/guest/staff itemized pricing views, walk-in guest counts, service charge/taxability controls, and cancellation/repricing flows against a live database has not yet been executed by the user.
+
+---
+
+## 7. Local Completion Re-verification (2026-12-11)
+
+### Build, Lint, and Health
+- `npm --prefix client run lint`: PASSED with 10 warnings and 0 errors.
+- `npm --prefix client run build`: PASSED; 184 modules transformed.
+- `npm --prefix server run lint`: NOT RUNNABLE because `eslint` is not installed/configured in `server/` and the script fails with `eslint: not recognized`.
+- Local API `GET /api/v1/health`: PASSED with HTTP 200 and `database: "connected"` on `127.0.0.1:5000`.
+
+### Standalone Local MongoDB Verification
+- `phase7.verify.js`: 7/7 suites passed on isolated `luxurystay_phase7_verify`; standalone fallback was reported because this database was not a replica set.
+- `phase5.verify.js`: 7/7 suites passed after the suite fixtures were updated from legacy manager/receptionist/housekeeping roles to the current staff permission-group model.
+- `phase4.verify.js`: 7/7 suites passed on isolated local MongoDB.
+- `rolesAndSeed.verify.js`: ALL role, permission, migration, and Pakistan seeder checks passed.
+- `guestAccountLinking.verify.js`: PASSED.
+- `cms.verify.js`: ALL CMS verification checks passed.
+- `rateLimiter.verify.js`: PASSED.
+
+### Local Replica-Set Verification
+- Started a clean session-local MongoDB 8.0 replica set on `127.0.0.1:27118`, initialized `rs0`, and stopped it after verification.
+- `phase7.pricing.verify.js?replicaSet=rs0`: 8/8 suites passed with real replica-set transactions.
+- `phase7.verify.js?replicaSet=rs0`: 7/7 suites passed.
+- `phase5.verify.js?replicaSet=rs0`: 7/7 suites passed.
+- `phase4.verify.js?replicaSet=rs0`: 7/7 suites passed.
+- No standalone fallback warning appeared in the successful replica-set reruns.
+
+### Bugs Fixed During Verification
+- Updated `server/src/modules/auth/auth.service.js`: guest registration now executes email/profile and username existence reads sequentially within a replica-set transaction instead of concurrent operations on the same Mongoose session.
+- Updated `server/tests/phase5.verify.js`: legacy `manager`, `receptionist`, and `housekeeping` role fixture creation was replaced with the current `staff` role plus `frontDesk`, `operations`, `housekeeping`, custom financial/report/feedback permissions, and Hotel Admin use where the API requires it.
+
+### Local Browser Smoke Verification
+- Super Admin login succeeded against the live local API.
+- Super Admin dashboard rendered live MongoDB-backed hotels, users, bookings, revenue, and audit activity.
+- Super Admin Settings rendered the complete Pricing & Tax Policy editor and Live Policy Preview.
+- No settings save was performed during smoke verification.
+- A read-only Hotel Admin demo login was not available in the local database; this remains an optional manual follow-up, not a local execution blocker.
+
+### Deferred Production Items
+- MongoDB Atlas provisioning and URI configuration were not performed.
+- Atlas credentials were not requested or used.
+- `server/.env` was not modified.
+- Production deployment, external payment gateway, and third-party email delivery verification remain out of scope until explicitly requested.
+
+---
+
+## 8. 2026-12-11 Security and Data-Integrity Re-Review
+
+### Confirmed fixes
+- Removed the `global=true` authorization bypass: only `superAdmin` may use a global guest filter; Hotel Admin, Manager, Receptionist, and other hotel-scoped staff remain restricted to their assigned hotels.
+- Added guest-update identity conflict checks against non-guest `users` accounts for email and username changes.
+- Added staff-account conflict protection to staff guest creation.
+- Existing guest profiles are reused and can be linked to a guest-role `users` account without duplicate guest creation.
+- Walk-in demo fixtures now supply initial passwords and link legacy profile data through the guest-account workflow.
+- Removed loyalty fields from runtime guest/settings/dashboard/report presentation and removed loyalty labels from seed data.
+- Updated stale verification fixtures to require guest portal passwords and reject loyalty tampering.
+
+### New regression suite
+- `server/tests/securityScope.verify.js`
+- Added `npm --prefix server run test:security`.
+- Covers Super Admin global guest access, hotel staff global-filter isolation, cross-hotel guest detail denial, staff identity conflicts, guest update conflicts, existing-profile linking, guest booking ownership, and guest invoice/payment ownership.
+
+### Security review results
+- Standalone local security suite: **PASSED**.
+- Replica-set local security suite: **PASSED**, with no standalone fallback warning.
+- Guest account linking suite: **PASSED** on standalone and replica set.
+- Phase 7: **7/7 suites PASSED** on replica set.
+- Phase 7 Pricing: **8/8 suites PASSED** on replica set.
+- Phase 5: **7/7 suites PASSED** on replica set.
+- Phase 4: **7/7 suites PASSED** on replica set.
+- Roles, permissions, migration and Pakistan seeder: **ALL CHECKS PASSED** on replica set.
+- CMS: **ALL CHECKS PASSED** on replica set.
+- Cloudinary live upload/replacement: Not executed because Cloudinary credentials are not configured locally.
+- Rate limiter: Script reported PASSED, though a separate Mongo wait-queue timeout appeared in its log; rerun on a lower-concurrency isolated database before production reliance.
+
+### Remaining manual checks
+- Test guest View Details and edit actions across two hotels.
+- Test `global=true` from Hotel Admin/Manager/Receptionist sessions.
+- Test guest reservation, invoice and payment access with two guest accounts.
+- Test hotel cover and room image preview, replacement, removal, Cloudinary persistence and no unrelated asset deletion.
+- Test public destination dropdown and featured hotel section against the live public API.
+- Test global brand settings save and refresh propagation through public/portal UI.
+- Verify live Cloudinary and MongoDB Atlas in isolated production-like environments.

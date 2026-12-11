@@ -759,7 +759,7 @@ const getGuestDashboard = async (actor) => {
     recentRequests,
     unreadNotificationsCount,
   ] = await Promise.all([
-    Guest.findById(guestId).select('firstName lastName email loyaltyPoints').lean(),
+    Guest.findById(guestId).select('firstName lastName email').lean(),
     Booking.find({
       guestId,
       status: { $in: [BOOKING_STATUS.PENDING, BOOKING_STATUS.CONFIRMED] },
@@ -892,7 +892,6 @@ const getGuestDashboard = async (actor) => {
           id: String(guestDoc._id),
           fullName: `${guestDoc.firstName || ''} ${guestDoc.lastName || ''}`.trim(),
           email: guestDoc.email,
-          loyaltyPoints: guestDoc.loyaltyPoints || 0,
         }
       : null,
     upcomingReservations: {

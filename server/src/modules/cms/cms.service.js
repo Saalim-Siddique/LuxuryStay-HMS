@@ -21,7 +21,8 @@ const {
   assertObjectId,
   assertActorHotelAccess,
 } = require('../../utils/queryHelpers');
-const { normalizeMediaList } = require('../../utils/mediaSchema');
+const { normalizeManagedMediaList } = require('../../utils/mediaSchema');
+const { normalizeCloudinaryImageUrl } = require('../../utils/imagePolicy');
 const { uploadImageFile, deleteStoredImage } = require('../../utils/mediaStorage');
 const {
   buildDefaultGlobalSiteConfig,
@@ -29,7 +30,11 @@ const {
 } = require('./cms.defaults');
 
 const isPlainObject = (val) =>
-  Boolean(val) && typeof val === 'object' && !Array.isArray(val) && !(val instanceof Date);
+  Boolean(val) &&
+  typeof val === 'object' &&
+  !Array.isArray(val) &&
+  !(val instanceof Date) &&
+  !val._bsontype;
 
 const deepMerge = (base = {}, override = {}) => {
   const output = { ...base };
@@ -43,6 +48,186 @@ const deepMerge = (base = {}, override = {}) => {
   return output;
 };
 
+const normalizeGlobalSiteConfig = (source = {}) => {
+  const defaults = buildDefaultGlobalSiteConfig();
+  const config = deepMerge(defaults, source);
+  const savedSections = new Map(
+    (Array.isArray(source.sections) ? source.sections : [])
+      .filter((section) => section?.id)
+      .map((section) => [section.id, section])
+  );
+
+  config.sections = defaults.sections.map((sectionDefaults) => {
+    const saved = savedSections.get(sectionDefaults.id) || {};
+    const section = deepMerge(sectionDefaults, saved);
+
+    section.id = sectionDefaults.id;
+    section.type = sectionDefaults.type;
+    section.anchorId = sectionDefaults.anchorId;
+    section.order = sectionDefaults.order;
+    section.isVisible = true;
+
+    if (Array.isArray(sectionDefaults.cards)) {
+      const savedCards = new Map(
+        (Array.isArray(saved.cards) ? saved.cards : [])
+          .filter((card) => card?.id)
+          .map((card) => [card.id, card])
+      );
+      section.cards = sectionDefaults.cards.map((cardDefaults) => {
+        const card = deepMerge(cardDefaults, savedCards.get(cardDefaults.id) || {});
+        card.id = cardDefaults.id;
+        return card;
+      });
+    } else {
+      delete section.cards;
+    }
+
+    return section;
+  });
+
+  return config;
+};
+
+const isImageField = (key = '') => {
+  const normalized = String(key).replace(/[^a-z]/gi, '');
+  if (/(alt|caption|description|title|text|label|name)$/i.test(normalized)) {
+    return false;
+  }
+  return /(image|photo|gallery|media|banner|thumbnail)/i.test(normalized);
+};
+
+const sanitizeImageField = (value) => {
+  if (Array.isArray(value)) {
+    return value
+      .map(sanitizeImageField)
+      .filter((item) => item !== null && item !== '');
+  }
+  if (typeof value === 'string') {
+    return normalizeCloudinaryImageUrl(value) || '';
+  }
+  if (!isPlainObject(value)) return null;
+
+  if (Object.prototype.hasOwnProperty.call(value, 'url')) {
+    const url = normalizeCloudinaryImageUrl(value.url);
+    if (!url) return null;
+    return {
+      ...value,
+      url,
+    };
+  }
+  return sanitizeCmsImages(value);
+};
+
+const sanitizeCmsImages = (value) => {
+  if (Array.isArray(value)) return value.map(sanitizeCmsImages);
+  if (!isPlainObject(value)) return value;
+
+  return Object.fromEntries(
+    Object.entries(value).map(([key, entry]) => [
+      key,
+      isImageField(key) ? sanitizeImageField(entry) : sanitizeCmsImages(entry),
+    ])
+  );
+};
+
+const replaceMediaReferencesInValue = (value, previous, replacement) => {
+  if (Array.isArray(value)) {
+    let changed = false;
+    const result = value.map((entry) => {
+      const updated = replaceMediaReferencesInValue(entry, previous, replacement);
+      changed = changed || updated.changed;
+      return updated.value;
+    });
+    return { value: result, changed };
+  }
+  if (!isPlainObject(value)) {
+    if (typeof value === 'string') {
+      if (value === previous.url) return { value: replacement.url, changed: true };
+      if (value === previous.publicId) return { value: replacement.publicId, changed: true };
+    }
+    return { value, changed: false };
+  }
+
+  const result = { ...value };
+  let changed = false;
+  const linkedById = String(value.mediaId || '') === String(previous._id);
+  if (linkedById) {
+    result.url = replacement.url;
+    result.publicId = replacement.publicId;
+    changed = true;
+  }
+  for (const [key, entry] of Object.entries(result)) {
+    if (key === 'mediaId') continue;
+    if (typeof entry === 'string' && entry === previous.url) {
+      result[key] = replacement.url;
+      changed = true;
+    } else if (typeof entry === 'string' && entry === previous.publicId) {
+      result[key] = replacement.publicId;
+      changed = true;
+    } else {
+      const updated = replaceMediaReferencesInValue(entry, previous, replacement);
+      result[key] = updated.value;
+      changed = changed || updated.changed;
+    }
+  }
+  return { value: result, changed };
+};
+
+const getMediaReferenceDocuments = async (asset) => {
+  const imageConditions = [
+    { coverImage: asset.url },
+    { images: asset.url },
+    { 'seo.ogImage': asset.url },
+    { image: asset.url },
+    { 'media.url': asset.url },
+    { 'media.publicId': asset.publicId },
+    { 'media.mediaId': asset._id },
+  ];
+  const contentConditions = [
+    { 'primaryImage.url': asset.url },
+    { 'primaryImage.publicId': asset.publicId },
+    { 'primaryImage.mediaId': asset._id },
+    { 'gallery.url': asset.url },
+    { 'gallery.publicId': asset.publicId },
+    { 'gallery.mediaId': asset._id },
+  ];
+  const [siteConfigs, contentItems, hotels, roomTypes, services] = await Promise.all([
+    CmsSiteConfig.find({}),
+    CmsContentItem.find({}),
+    Hotel.find({ $or: imageConditions }),
+    RoomType.find({ $or: imageConditions }),
+    Service.find({ $or: imageConditions }),
+  ]);
+  return { siteConfigs, contentItems, hotels, roomTypes, services };
+};
+
+const transformMediaReferences = async (asset, replacement = null) => {
+  const groups = await getMediaReferenceDocuments(asset);
+  let referenceCount = 0;
+  for (const documents of Object.values(groups)) {
+    for (const doc of documents) {
+      const original = doc.toObject({ depopulate: true, virtuals: false });
+      const updated = replaceMediaReferencesInValue(
+        original,
+        asset,
+        replacement || asset
+      );
+      if (!updated.changed) continue;
+      referenceCount += 1;
+      if (!replacement) continue;
+
+      for (const [key, value] of Object.entries(updated.value)) {
+        if (['_id', '__v', 'createdAt', 'updatedAt'].includes(key)) continue;
+        if (JSON.stringify(original[key]) !== JSON.stringify(value)) {
+          doc.set(key, value);
+        }
+      }
+      await doc.save();
+    }
+  }
+  return referenceCount;
+};
+
 const presentMediaAsset = (doc) => {
   const obj = typeof doc.toJSON === 'function' ? doc.toJSON() : { ...doc };
   return {
@@ -51,7 +236,7 @@ const presentMediaAsset = (doc) => {
     scope: obj.scope,
     hotelId: obj.hotelId ? String(obj.hotelId) : null,
     provider: obj.provider || 'cloudinary',
-    url: obj.url,
+    url: normalizeCloudinaryImageUrl(obj.url),
     publicId: obj.publicId,
     folder: obj.folder || 'general',
     originalName: obj.originalName || '',
@@ -91,6 +276,8 @@ const presentSiteConfig = (doc, scope = CMS_SCOPE.GLOBAL) => {
   }
 
   const obj = typeof doc.toJSON === 'function' ? doc.toJSON() : { ...doc };
+  const mergeConfig =
+    scope === CMS_SCOPE.GLOBAL ? normalizeGlobalSiteConfig : (data) => deepMerge(fallback, data || {});
   return {
     id: String(obj._id || obj.id),
     _id: obj._id || obj.id,
@@ -98,8 +285,10 @@ const presentSiteConfig = (doc, scope = CMS_SCOPE.GLOBAL) => {
     hotelId: obj.hotelId ? String(obj.hotelId) : null,
     status: obj.status || CMS_STATUS.DRAFT,
     hasUnpublishedChanges: Boolean(obj.hasUnpublishedChanges),
-    draftData: deepMerge(fallback, obj.draftData || {}),
-    publishedData: obj.publishedData ? deepMerge(fallback, obj.publishedData) : null,
+    draftData: sanitizeCmsImages(mergeConfig(obj.draftData || {})),
+    publishedData: obj.publishedData
+      ? sanitizeCmsImages(mergeConfig(obj.publishedData))
+      : null,
     publishedAt: obj.publishedAt || null,
     publishedBy: obj.publishedBy ? String(obj.publishedBy) : null,
     updatedBy: obj.updatedBy ? String(obj.updatedBy) : null,
@@ -139,9 +328,11 @@ const presentContentItem = (doc) => {
     eyebrow: obj.eyebrow || '',
     subtitle: obj.subtitle || '',
     description: obj.description || '',
-    primaryImage: obj.primaryImage || null,
-    gallery: Array.isArray(obj.gallery) ? normalizeMediaList(obj.gallery) : [],
-    metadata: obj.metadata || {},
+    primaryImage: sanitizeImageField(obj.primaryImage),
+    gallery: Array.isArray(obj.gallery)
+      ? normalizeManagedMediaList(obj.gallery)
+      : [],
+    metadata: sanitizeCmsImages(obj.metadata || {}),
     status: obj.status || CMS_STATUS.DRAFT,
     isVisible: obj.isVisible !== false,
     isFeatured: Boolean(obj.isFeatured),
@@ -213,32 +404,23 @@ const getPublicSiteCms = async ({ preview = false, actor = null } = {}) => {
   if (!configDoc) {
     siteConfig = fallback;
   } else if (isDraftPreview) {
-    siteConfig = deepMerge(fallback, configDoc.draftData || configDoc.publishedData || {});
+    siteConfig = normalizeGlobalSiteConfig(
+      configDoc.draftData || configDoc.publishedData || {}
+    );
   } else if (configDoc.publishedData) {
-    siteConfig = deepMerge(fallback, configDoc.publishedData);
+    siteConfig = normalizeGlobalSiteConfig(configDoc.publishedData);
   } else {
     siteConfig = fallback;
   }
 
-  const itemFilter = {
-    scope: CMS_SCOPE.GLOBAL,
-    ...(isDraftPreview
-      ? {}
-      : { status: CMS_STATUS.PUBLISHED, isVisible: true }),
-  };
-
-  const items = await CmsContentItem.find(itemFilter)
-    .sort({ displayOrder: 1, createdAt: 1 })
-    .lean();
-
-  const presentedItems = items.map(presentContentItem);
+  siteConfig = sanitizeCmsImages(siteConfig);
 
   return {
     previewMode: isDraftPreview,
     status: configDoc?.status || CMS_STATUS.PUBLISHED,
     siteConfig,
-    items: presentedItems,
-    contentByType: groupItemsByType(presentedItems),
+    items: [],
+    contentByType: groupItemsByType(),
   };
 };
 
@@ -303,6 +485,7 @@ const getPublicHotelCms = async (slug, { preview = false, actor = null } = {}) =
   }
 
   const presentedItems = cmsItems.map(presentContentItem);
+  hotelConfig = sanitizeCmsImages(hotelConfig);
 
   return {
     previewMode: isDraftPreview,
@@ -321,7 +504,7 @@ const getPublicHotelCms = async (slug, { preview = false, actor = null } = {}) =
       price: s.price,
       currency: s.currency || hotel.currency || 'USD',
       unit: s.unit || 'per request',
-      image: s.media?.url || s.image || null,
+      image: normalizeCloudinaryImageUrl(s.media?.url || s.image),
       availabilityHours: s.availabilityHours || null,
       displayOrder: Number(s.displayOrder || 0),
     })),
@@ -392,8 +575,12 @@ const saveDraftConfig = async (actor, { scope, hotelId, draftData } = {}) => {
       ? buildDefaultGlobalSiteConfig()
       : buildDefaultHotelSiteConfig();
 
-  const mergedDraft = deepMerge(doc.draftData || fallback, draftData);
-  doc.draftData = mergedDraft;
+  const mergedDraft = deepMerge(doc.draftData || fallback, sanitizeCmsImages(draftData));
+  const normalizedDraft =
+    target.scope === CMS_SCOPE.GLOBAL
+      ? normalizeGlobalSiteConfig(mergedDraft)
+      : mergedDraft;
+  doc.draftData = normalizedDraft;
   doc.hasUnpublishedChanges = true;
   doc.updatedBy = actor.id;
   await doc.save();
@@ -500,9 +687,9 @@ const listContentItems = async (query = {}, actor) => {
 const buildPrimaryAndGallery = (payload, existing = null) => {
   let gallery =
     payload.gallery !== undefined
-      ? normalizeMediaList(payload.gallery)
+      ? normalizeManagedMediaList(payload.gallery)
       : existing?.gallery
-      ? normalizeMediaList(existing.gallery)
+      ? normalizeManagedMediaList(existing.gallery)
       : [];
 
   let primaryImage =
@@ -510,7 +697,16 @@ const buildPrimaryAndGallery = (payload, existing = null) => {
       ? payload.primaryImage
       : existing?.primaryImage || null;
 
-  if (gallery.length > 0) {
+  const clearImage =
+    payload.primaryImage === null ||
+    (payload.gallery !== undefined &&
+      gallery.length === 0 &&
+      payload.primaryImage === undefined);
+
+  if (clearImage) {
+    primaryImage = null;
+    gallery = [];
+  } else if (gallery.length > 0) {
     const primary = gallery.find((img) => img.isPrimary) || gallery[0];
     primaryImage = {
       mediaId: primary.mediaId || null,
@@ -522,7 +718,10 @@ const buildPrimaryAndGallery = (payload, existing = null) => {
       order: 0,
     };
   } else if (primaryImage && primaryImage.url) {
-    gallery = normalizeMediaList([{ ...primaryImage, isPrimary: true, order: 0 }]);
+    gallery = normalizeManagedMediaList([{ ...primaryImage, isPrimary: true, order: 0 }]);
+    primaryImage = gallery[0] || null;
+  } else {
+    primaryImage = null;
   }
 
   return { primaryImage, gallery };
@@ -560,7 +759,10 @@ const createContentItem = async (payload, actor) => {
     description: payload.description ?? '',
     primaryImage,
     gallery,
-    metadata: payload.metadata && typeof payload.metadata === 'object' ? payload.metadata : {},
+    metadata:
+      payload.metadata && typeof payload.metadata === 'object'
+        ? sanitizeCmsImages(payload.metadata)
+        : {},
     status: nextStatus,
     isVisible: payload.isVisible !== undefined ? Boolean(payload.isVisible) : true,
     isFeatured: payload.isFeatured !== undefined ? Boolean(payload.isFeatured) : false,
@@ -599,7 +801,10 @@ const updateContentItem = async (id, payload, actor) => {
   if (payload.subtitle !== undefined) doc.subtitle = payload.subtitle ?? '';
   if (payload.description !== undefined) doc.description = payload.description ?? '';
   if (payload.metadata !== undefined && typeof payload.metadata === 'object') {
-    doc.metadata = { ...(doc.metadata || {}), ...payload.metadata };
+    doc.metadata = {
+      ...(doc.metadata || {}),
+      ...sanitizeCmsImages(payload.metadata),
+    };
   }
   if (payload.isVisible !== undefined) doc.isVisible = Boolean(payload.isVisible);
   if (payload.isFeatured !== undefined) doc.isFeatured = Boolean(payload.isFeatured);
@@ -693,7 +898,13 @@ const deleteContentItem = async (id, actor) => {
 
 const listMedia = async (query = {}, actor) => {
   const { page, limit, skip } = paginate(query);
-  const filter = { isActive: true };
+  const filter = {
+    isActive: true,
+    provider: 'cloudinary',
+    url: /^https:\/\/res\.cloudinary\.com\/[a-z0-9_-]+\/image\/upload\//i,
+    tags: { $ne: 'demo-seed' },
+    folder: { $not: /demo-pk/i },
+  };
 
   if (actor.role === ROLES.SUPER_ADMIN) {
     if (query.scope) filter.scope = query.scope;
@@ -746,7 +957,7 @@ const parseTags = (rawTags) => {
     .filter(Boolean);
 };
 
-const uploadMediaBatch = async (files = [], body = {}, actor, baseUrl = '') => {
+const uploadMediaBatch = async (files = [], body = {}, actor) => {
   if (!Array.isArray(files) || files.length === 0) {
     throw new AppError('Please choose at least one image file to upload.', 422);
   }
@@ -773,7 +984,7 @@ const uploadMediaBatch = async (files = [], body = {}, actor, baseUrl = '') => {
   const createdAssets = [];
 
   for (const file of files) {
-    const uploaded = await uploadImageFile(file, { folder, baseUrl });
+    const uploaded = await uploadImageFile(file, { folder });
     const doc = await MediaAsset.create({
       scope: target.scope,
       hotelId: target.hotelId,
@@ -821,7 +1032,7 @@ const updateMediaMetadata = async (id, payload, actor) => {
   return presentMediaAsset(doc);
 };
 
-const replaceMediaFile = async (id, file, body = {}, actor, baseUrl = '') => {
+const replaceMediaFile = async (id, file, body = {}, actor) => {
   if (!file) throw new AppError('A replacement image file is required.', 422);
   const doc = await assertMediaAccess(id, actor);
 
@@ -832,7 +1043,17 @@ const replaceMediaFile = async (id, file, body = {}, actor, baseUrl = '') => {
       ? `global/${doc.folder || 'library'}`
       : `hotels/${doc.hotelId}/library`;
 
-  const uploaded = await uploadImageFile(file, { folder, baseUrl });
+  const uploaded = await uploadImageFile(file, { folder });
+
+  const replacement = {
+    _id: doc._id,
+    url: uploaded.url,
+    publicId: uploaded.publicId,
+  };
+  await transformMediaReferences(
+    { _id: doc._id, url: doc.url, publicId: doc.publicId },
+    replacement
+  );
 
   doc.provider = uploaded.provider;
   doc.url = uploaded.url;
@@ -858,6 +1079,13 @@ const replaceMediaFile = async (id, file, body = {}, actor, baseUrl = '') => {
 const deleteMediaAsset = async (id, actor) => {
   const doc = await assertMediaAccess(id, actor);
   const snapshot = presentMediaAsset(doc);
+
+  if (await transformMediaReferences(doc) > 0) {
+    throw new AppError(
+      'This image is still assigned to website content. Remove its assignments before deleting it.',
+      409
+    );
+  }
 
   await deleteStoredImage({ provider: doc.provider, publicId: doc.publicId });
   await MediaAsset.deleteOne({ _id: doc._id });

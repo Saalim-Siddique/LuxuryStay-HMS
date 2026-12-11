@@ -1,13 +1,9 @@
 import { Link } from 'react-router-dom';
 import { FiArrowRight, FiCompass, FiMaximize2, FiUsers } from 'react-icons/fi';
-import { Badge } from '../index';
+import { Badge, ManagedImage } from '../index';
 import PriceDisplay from './PriceDisplay';
-import useCms from '../../hooks/useCms';
-import {
-  FALLBACK_ROOM_IMAGE,
-  applyImageFallback,
-  getRoomPrimaryImage,
-} from '../../utils/publicHelpers';
+import { AMENITY_MAP } from '../../data/public/amenities';
+import { getRoomPrimaryImage } from '../../utils/publicHelpers';
 
 /**
  * RoomCard – Editorial suite presentation card for HotelDetailPage & sibling room lists.
@@ -19,7 +15,6 @@ const RoomCard = ({
   stayParams = null,
   availableCount = null,
 }) => {
-  const { getAmenityMeta } = useCms();
   const roomIdentifier = room.slug || room.id || room._id;
   const queryString = stayParams ? new URLSearchParams(stayParams).toString() : '';
   const roomUrl = `/hotels/${hotelSlug}/rooms/${roomIdentifier}${queryString ? `?${queryString}` : ''}`;
@@ -32,7 +27,9 @@ const RoomCard = ({
   const bookingUrl = `/booking?${bookingQuery}`;
 
   const { url: coverImage, caption: coverAlt } = getRoomPrimaryImage(room);
-  const previewAmenities = (room.amenities || []).slice(0, 4).map(getAmenityMeta);
+  const previewAmenities = (room.amenities || []).slice(0, 4).map(
+    (key) => AMENITY_MAP[key] || { key, label: key }
+  );
   const requestedGuests = Number(stayParams?.guests) || 0;
   const capacityExceeded = requestedGuests > 0 && requestedGuests > Number(room.maxOccupancy || 1);
 
@@ -40,14 +37,15 @@ const RoomCard = ({
   const isAvailable = showBadge ? availableCount > 0 && !capacityExceeded : true;
 
   return (
-    <article className="ls-public-room-card">
-      <Link to={roomUrl} className="ls-public-room-card__media" aria-label={`Inspect ${room.name}`}>
-        <img
-          src={coverImage}
-          alt={coverAlt}
-          onError={applyImageFallback(FALLBACK_ROOM_IMAGE)}
-        />
-      </Link>
+    <article className={`ls-public-room-card${coverImage ? '' : ' ls-public-room-card--without-image'}`}>
+      {coverImage && (
+        <Link to={roomUrl} className="ls-public-room-card__media" aria-label={`Inspect ${room.name}`}>
+          <ManagedImage
+            src={coverImage}
+            alt={coverAlt}
+          />
+        </Link>
+      )}
 
       <div className="ls-public-room-card__body">
         <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">

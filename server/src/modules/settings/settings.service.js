@@ -81,9 +81,6 @@ const presentHotelSettings = (hotel, settingsDoc = null, systemSettingsDoc = nul
       cancellationFeePercent: pricingPolicy.cancellationFee.percentage,
     },
     pricingPolicy,
-    loyaltyPointsPerDollar: Number(
-      s.loyaltyPointsPerDollar ?? DEFAULT_SETTINGS.LOYALTY_POINTS_PER_DOLLAR
-    ),
     emailNotifications: s.emailNotifications !== undefined ? Boolean(s.emailNotifications) : true,
     smsNotifications: s.smsNotifications !== undefined ? Boolean(s.smsNotifications) : false,
     autoAssignHousekeepingOnCheckout:
@@ -103,6 +100,23 @@ const presentHotelSettings = (hotel, settingsDoc = null, systemSettingsDoc = nul
   };
 };
 
+const normalizeAddressFields = (address = {}) => ({
+  street: String(address.street || '').trim(),
+  city: String(address.city || '').trim(),
+  state: String(address.state || '').trim(),
+  country: String(address.country || '').trim(),
+  postalCode: String(address.postalCode || '').trim(),
+});
+
+const mergeAddress = (existing = {}, incoming = {}) =>
+  normalizeAddressFields({
+    street: incoming.street !== undefined ? incoming.street : existing.street || '',
+    city: incoming.city !== undefined ? incoming.city : existing.city || '',
+    state: incoming.state !== undefined ? incoming.state : existing.state || '',
+    country: incoming.country !== undefined ? incoming.country : existing.country || '',
+    postalCode: incoming.postalCode !== undefined ? incoming.postalCode : existing.postalCode || '',
+  });
+
 const presentSystemSettings = (settingsDoc = null) => {
   const s = settingsDoc && typeof settingsDoc.toJSON === 'function' ? settingsDoc.toJSON() : settingsDoc || {};
   const defaultPricingPolicy = normalizePricingPolicy(s.defaultPricingPolicy || s);
@@ -112,6 +126,7 @@ const presentSystemSettings = (settingsDoc = null) => {
     brandName: s.brandName || 'LuxuryStay Hospitality',
     supportEmail: s.supportEmail || 'concierge@luxurystay.com',
     supportPhone: s.supportPhone || null,
+    supportAddress: normalizeAddressFields(s.supportAddress || {}),
     defaultCurrency: s.defaultCurrency || DEFAULT_SETTINGS.DEFAULT_CURRENCY,
     defaultTaxRate: defaultPricingPolicy.standardTax.enabled
       ? defaultPricingPolicy.standardTax.rate
@@ -120,7 +135,6 @@ const presentSystemSettings = (settingsDoc = null) => {
     defaultCancellationWindowHours: defaultPricingPolicy.cancellationFee.freeCancellationHours,
     defaultCancellationFeePercent: defaultPricingPolicy.cancellationFee.percentage,
     defaultPricingPolicy,
-    loyaltyProgramName: s.loyaltyProgramName || 'LuxuryStay Privé',
     auditRetentionDays: Number(s.auditRetentionDays ?? 730),
     notificationRetentionDays: Number(s.notificationRetentionDays ?? 90),
     allowGuestSelfRegistration:
@@ -137,14 +151,6 @@ const presentSystemSettings = (settingsDoc = null) => {
     updatedAt: s.updatedAt || null,
   };
 };
-
-const mergeAddress = (existing = {}, incoming = {}) => ({
-  street: incoming.street !== undefined ? incoming.street : existing.street || '',
-  city: incoming.city !== undefined ? incoming.city : existing.city || '',
-  state: incoming.state !== undefined ? incoming.state : existing.state || '',
-  country: incoming.country !== undefined ? incoming.country : existing.country || '',
-  postalCode: incoming.postalCode !== undefined ? incoming.postalCode : existing.postalCode || '',
-});
 
 const getHotelSettings = async (requestedHotelId, actor) => {
   const hotelId = resolveHotelIdForSettings(requestedHotelId, actor);
@@ -251,7 +257,6 @@ const updateHotelSettings = async (requestedHotelId, payload, actor) => {
   settings.cityTaxPerGuestNight = nextPricingPolicy.cityTax.amount;
 
   const directSettingFields = [
-    'loyaltyPointsPerDollar',
     'emailNotifications',
     'smsNotifications',
     'autoAssignHousekeepingOnCheckout',
@@ -313,7 +318,24 @@ const getSystemSettings = async () => {
   return presentSystemSettings(settings);
 };
 
+const getPublicBrandSettings = async () => {
+  const settings = await Settings.findOne({ scope: 'system' }).lean();
+  const presented = presentSystemSettings(settings);
+  return {
+    id: presented.id,
+    brandName: presented.brandName,
+    supportEmail: presented.supportEmail,
+    supportPhone: presented.supportPhone,
+    supportAddress: presented.supportAddress,
+    isConfigured: Boolean(settings?._id),
+  };
+};
+
 const updateSystemSettings = async (payload, actor) => {
+  if (!actor || actor.role !== ROLES.SUPER_ADMIN) {
+    throw new AppError('Only Super Admin may modify global brand settings.', 403);
+  }
+
   let settings = await Settings.findOne({ scope: 'system' });
   if (!settings) {
     settings = new Settings({ scope: 'system', hotelId: null });
@@ -322,10 +344,6 @@ const updateSystemSettings = async (payload, actor) => {
   const before = presentSystemSettings(settings);
 
   const allowedFields = [
-    'brandName',
-    'supportEmail',
-    'supportPhone',
-    'loyaltyProgramName',
     'auditRetentionDays',
     'notificationRetentionDays',
     'allowGuestSelfRegistration',
@@ -339,6 +357,20 @@ const updateSystemSettings = async (payload, actor) => {
     if (payload[field] !== undefined) {
       settings[field] = payload[field];
     }
+  }
+
+  if (payload.brandName !== undefined) {
+    settings.brandName = String(payload.brandName || '').trim();
+  }
+  if (payload.supportEmail !== undefined) {
+    settings.supportEmail = String(payload.supportEmail || '').trim().toLowerCase();
+  }
+  if (payload.supportPhone !== undefined) {
+    const trimmedPhone = String(payload.supportPhone || '').trim();
+    settings.supportPhone = trimmedPhone || null;
+  }
+  if (payload.supportAddress !== undefined && payload.supportAddress !== null && typeof payload.supportAddress === 'object') {
+    settings.supportAddress = mergeAddress(settings.supportAddress, payload.supportAddress);
   }
 
   if (payload.defaultCurrency !== undefined) {
@@ -379,5 +411,6 @@ module.exports = {
   getHotelSettings,
   updateHotelSettings,
   getSystemSettings,
+  getPublicBrandSettings,
   updateSystemSettings,
 };

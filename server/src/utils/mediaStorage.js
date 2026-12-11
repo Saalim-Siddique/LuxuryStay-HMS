@@ -2,7 +2,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const multer = require('multer');
 const { v2: cloudinary } = require('cloudinary');
 
@@ -124,79 +123,31 @@ const uploadBufferToCloudinary = (file, folderPath) =>
     uploadStream.end(file.buffer);
   });
 
-const extensionForMime = (mimeType = '') => {
-  switch (mimeType) {
-    case 'image/jpeg':
-      return '.jpg';
-    case 'image/png':
-      return '.png';
-    case 'image/webp':
-      return '.webp';
-    case 'image/avif':
-      return '.avif';
-    case 'image/gif':
-      return '.gif';
-    default:
-      return '.img';
-  }
-};
-
-const uploadBufferLocally = async (file, folderPath, baseUrl) => {
-  const safeSubfolder = sanitizeFolderSegment(folderPath);
-  const targetDir = path.join(UPLOAD_LOCAL_DIR, safeSubfolder);
-  await fs.promises.mkdir(targetDir, { recursive: true });
-
-  const ext = extensionForMime(file.mimetype);
-  const filename = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`;
-  const fullPath = path.join(targetDir, filename);
-  await fs.promises.writeFile(fullPath, file.buffer);
-
-  const relativePath = safeSubfolder ? `${safeSubfolder}/${filename}` : filename;
-  const normalizedUrl = `${String(baseUrl || '').replace(/\/+$/, '')}/uploads/${relativePath}`;
-
-  return {
-    provider: 'local',
-    url: normalizedUrl,
-    publicId: relativePath,
-    folder: safeSubfolder,
-    format: ext.replace('.', ''),
-    width: null,
-    height: null,
-    bytes: file.size,
-    originalName: file.originalname,
-    mimeType: file.mimetype,
-  };
-};
-
-const uploadImageFile = async (file, { folder = 'general', baseUrl = '' } = {}) => {
+const uploadImageFile = async (file, { folder = 'general' } = {}) => {
   if (!file || !file.buffer) {
     throw new AppError('No image file provided.', 422);
   }
   if (!hasValidImageSignature(file.buffer)) {
     throw new AppError('The uploaded file is not a valid image.', 422);
   }
-
-  const folderPath = sanitizeFolderSegment(
-    MEDIA_STORAGE_PROVIDER === 'cloudinary'
-      ? `${CLOUDINARY_BASE_FOLDER}/${folder}`
-      : folder
-  );
-
-  if (MEDIA_STORAGE_PROVIDER === 'cloudinary') {
-    return uploadBufferToCloudinary(file, folderPath);
+  if (MEDIA_STORAGE_PROVIDER !== 'cloudinary') {
+    throw new AppError('Cloudinary image storage is not configured. Uploads are disabled.', 503);
   }
 
-  return uploadBufferLocally(file, folderPath, baseUrl);
+  const folderPath = sanitizeFolderSegment(`${CLOUDINARY_BASE_FOLDER}/${folder}`);
+  return uploadBufferToCloudinary(file, folderPath);
 };
 
 const deleteStoredImage = async ({ provider, publicId }) => {
   if (!publicId) return;
 
-  if (provider === 'cloudinary' && MEDIA_STORAGE_PROVIDER === 'cloudinary') {
-    try {
-      await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
-    } catch {
-      // Ignore remote cleanup errors when asset is already removed.
+  if (provider === 'cloudinary') {
+    if (MEDIA_STORAGE_PROVIDER !== 'cloudinary') {
+      throw new AppError('Cloudinary image storage is not configured. The asset was not deleted.', 503);
+    }
+    const result = await cloudinary.uploader.destroy(publicId, { resource_type: 'image' });
+    if (!['ok', 'not found'].includes(result?.result)) {
+      throw new AppError('Cloudinary did not confirm image deletion.', 502);
     }
     return;
   }
@@ -205,8 +156,17 @@ const deleteStoredImage = async ({ provider, publicId }) => {
     const resolved = path.resolve(UPLOAD_LOCAL_DIR, publicId);
     const rootResolved = path.resolve(UPLOAD_LOCAL_DIR);
     if (resolved.startsWith(rootResolved + path.sep)) {
-      await fs.promises.unlink(resolved).catch(() => {});
+      try {
+        await fs.promises.unlink(resolved);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
     }
+    return;
+  }
+
+  if (provider !== 'static') {
+    throw new AppError('Unsupported image storage provider.', 422);
   }
 };
 

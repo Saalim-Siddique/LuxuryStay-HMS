@@ -21,6 +21,10 @@ const paymentService = {
     const { data } = await api.get(`/payments/${id}`);
     return data?.data?.payment || null;
   },
+  getPrintable: async (id) => {
+    const { data } = await api.get(`/payments/${id}/print`);
+    return data?.data || null;
+  },
   record: async (payload) => {
     const { data } = await api.post('/payments', payload);
     return data?.data?.payment || null;

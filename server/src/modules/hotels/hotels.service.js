@@ -6,7 +6,9 @@ const AppError = require('../../utils/AppError');
 const { ROLES } = require('../../config/constants');
 const { paginate, buildSort } = require('../../utils/pagination');
 const { escapeRegex, parseBooleanQuery, assertObjectId, assertActorHotelAccess } = require('../../utils/queryHelpers');
-const { normalizeMediaList } = require('../../utils/mediaSchema');
+const { normalizeManagedMediaList } = require('../../utils/mediaSchema');
+const { normalizeCloudinaryImageUrl } = require('../../utils/imagePolicy');
+const { uploadImageFile, deleteStoredImage } = require('../../utils/mediaStorage');
 
 const HOTEL_ALLOWED_SORT_FIELDS = ['name', 'starRating', 'displayOrder', 'isFeatured', 'createdAt', 'updatedAt'];
 
@@ -42,8 +44,8 @@ const presentHotel = (hotel) => {
   const obj = typeof hotel.toJSON === 'function' ? hotel.toJSON() : { ...hotel };
   const media =
     Array.isArray(obj.media) && obj.media.length > 0
-      ? normalizeMediaList(obj.media)
-      : normalizeMediaList(
+      ? normalizeManagedMediaList(obj.media)
+      : normalizeManagedMediaList(
           (obj.images || []).map((url, idx) => ({
             url,
             isPrimary: obj.coverImage ? url === obj.coverImage : idx === 0,
@@ -51,10 +53,10 @@ const presentHotel = (hotel) => {
           }))
         );
   const primaryMedia = media.find((m) => m.isPrimary) || media[0] || null;
-  const coverImage = obj.coverImage || primaryMedia?.url || null;
+  const coverImage = normalizeCloudinaryImageUrl(obj.coverImage) || primaryMedia?.url || null;
   const images =
     Array.isArray(obj.images) && obj.images.length > 0
-      ? obj.images
+      ? obj.images.map(normalizeCloudinaryImageUrl).filter(Boolean)
       : media.map((m) => m.url);
 
   return {
@@ -87,7 +89,7 @@ const presentHotel = (hotel) => {
     seo: {
       title: obj.seo?.title || '',
       description: obj.seo?.description || '',
-      ogImage: obj.seo?.ogImage || '',
+      ogImage: normalizeCloudinaryImageUrl(obj.seo?.ogImage),
     },
     checkInTime: obj.checkInTime,
     checkOutTime: obj.checkOutTime,
@@ -248,13 +250,18 @@ const createHotel = async (payload, actor) => {
     email: payload.email,
     website: payload.website ?? null,
     starRating: payload.starRating ?? 5,
-    coverImage: payload.coverImage ?? null,
-    images: Array.isArray(payload.images) ? payload.images : [],
-    media: Array.isArray(payload.media) ? normalizeMediaList(payload.media) : [],
+    coverImage: normalizeCloudinaryImageUrl(payload.coverImage) || null,
+    images: Array.isArray(payload.images)
+      ? payload.images.map(normalizeCloudinaryImageUrl).filter(Boolean)
+      : [],
+    media: Array.isArray(payload.media) ? normalizeManagedMediaList(payload.media) : [],
     amenities: Array.isArray(payload.amenities) ? payload.amenities : [],
     isFeatured: payload.isFeatured !== undefined ? Boolean(payload.isFeatured) : false,
     displayOrder: Number(payload.displayOrder || 0),
-    seo: payload.seo || {},
+    seo: {
+      ...(payload.seo || {}),
+      ogImage: normalizeCloudinaryImageUrl(payload.seo?.ogImage),
+    },
     checkInTime: payload.checkInTime ?? '14:00',
     checkOutTime: payload.checkOutTime ?? '11:00',
     currency: payload.currency
@@ -304,6 +311,29 @@ const listPublicHotels = async (query) => {
   };
 };
 
+const normalizeCityLabel = (rawCity) => {
+  const collapsed = String(rawCity || '').replace(/\s+/g, ' ').trim();
+  if (!collapsed) return '';
+  if (collapsed === collapsed.toLowerCase() || collapsed === collapsed.toUpperCase()) {
+    return collapsed.replace(/\b\p{L}/gu, (ch) => ch.toLocaleUpperCase());
+  }
+  return collapsed;
+};
+
+const getPublicHotelCities = async () => {
+  const rows = await Hotel.find({ isActive: true }).select('address.city').lean();
+  const cityMap = new Map();
+  rows.forEach((row) => {
+    const clean = normalizeCityLabel(row?.address?.city);
+    if (!clean) return;
+    const key = clean.toLocaleLowerCase();
+    if (!cityMap.has(key)) {
+      cityMap.set(key, clean);
+    }
+  });
+  return [...cityMap.values()].sort((a, b) => a.localeCompare(b));
+};
+
 const getPublicHotelBySlug = async (slug) => {
   const hotel = await Hotel.findOne({ slug: String(slug).trim().toLowerCase(), isActive: true });
   if (!hotel) throw new AppError('Hotel not found.', 404);
@@ -345,7 +375,7 @@ const updateHotel = async (hotelId, payload, actor) => {
       if (field === 'currency') {
         hotel[field] = String(payload[field]).trim().toUpperCase();
       } else if (field === 'media') {
-        const normalizedMedia = normalizeMediaList(payload.media);
+        const normalizedMedia = normalizeManagedMediaList(payload.media);
         hotel.media = normalizedMedia;
         if (normalizedMedia.length === 0) {
           hotel.coverImage = null;
@@ -365,8 +395,17 @@ const updateHotel = async (hotelId, payload, actor) => {
         hotel.seo = {
           title: payload.seo?.title ?? hotel.seo?.title ?? '',
           description: payload.seo?.description ?? hotel.seo?.description ?? '',
-          ogImage: payload.seo?.ogImage ?? hotel.seo?.ogImage ?? '',
+          ogImage:
+            payload.seo?.ogImage !== undefined
+              ? normalizeCloudinaryImageUrl(payload.seo.ogImage)
+              : hotel.seo?.ogImage ?? '',
         };
+      } else if (field === 'coverImage') {
+        hotel.coverImage = normalizeCloudinaryImageUrl(payload.coverImage) || null;
+      } else if (field === 'images') {
+        hotel.images = Array.isArray(payload.images)
+          ? payload.images.map(normalizeCloudinaryImageUrl).filter(Boolean)
+          : [];
       } else if (field === 'isFeatured') {
         hotel.isFeatured = Boolean(payload.isFeatured);
       } else if (field === 'displayOrder') {
@@ -456,6 +495,49 @@ const getHotelSettings = async (hotelId, actor) => {
   };
 };
 
+const uploadHotelCover = async (hotelId, file, actor) => {
+  const id = assertObjectId(hotelId, 'hotel');
+  assertActorHotelAccess(actor, id);
+  const hotel = await Hotel.findById(id);
+  if (!hotel) throw new AppError('Hotel not found.', 404);
+
+  const uploaded = await uploadImageFile(file, { folder: `hotels/${hotel.slug || id}/cover` });
+  const oldMedia = Array.isArray(hotel.media) ? hotel.media[0] : null;
+  hotel.media = [{
+    mediaId: null,
+    url: uploaded.url,
+    publicId: uploaded.publicId,
+    alt: `${hotel.name} cover image`,
+    caption: '',
+    isPrimary: true,
+    order: 0,
+  }];
+  hotel.coverImage = uploaded.url;
+  hotel.images = [uploaded.url];
+  await hotel.save();
+
+  if (oldMedia?.publicId && oldMedia.publicId !== uploaded.publicId) {
+    await deleteStoredImage({ provider: oldMedia.provider || 'cloudinary', publicId: oldMedia.publicId }).catch(() => {});
+  }
+  return presentHotel(hotel);
+};
+
+const removeHotelCover = async (hotelId, actor) => {
+  const id = assertObjectId(hotelId, 'hotel');
+  assertActorHotelAccess(actor, id);
+  const hotel = await Hotel.findById(id);
+  if (!hotel) throw new AppError('Hotel not found.', 404);
+  const oldMedia = Array.isArray(hotel.media) ? hotel.media[0] : null;
+  hotel.media = [];
+  hotel.coverImage = null;
+  hotel.images = [];
+  await hotel.save();
+  if (oldMedia?.publicId) {
+    await deleteStoredImage({ provider: 'cloudinary', publicId: oldMedia.publicId }).catch(() => {});
+  }
+  return presentHotel(hotel);
+};
+
 const updateHotelSettings = async (hotelId, payload, actor) => {
   const id = assertObjectId(hotelId, 'hotel');
   assertActorHotelAccess(actor, id);
@@ -525,9 +607,12 @@ module.exports = {
   createHotel,
   listHotels,
   listPublicHotels,
+  getPublicHotelCities,
   getPublicHotelBySlug,
   getHotelById,
   updateHotel,
+  uploadHotelCover,
+  removeHotelCover,
   setHotelStatus,
   getHotelSettings,
   updateHotelSettings,

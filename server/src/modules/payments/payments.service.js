@@ -50,6 +50,8 @@ const canRefundPayments = (actor) =>
 
 const presentPayment = (payment) => {
   const obj = typeof payment.toJSON === 'function' ? payment.toJSON() : { ...payment };
+  const hotelRef =
+    obj.hotelId && typeof obj.hotelId === 'object' && obj.hotelId.name ? obj.hotelId : null;
   const guestRef =
     obj.guestId && typeof obj.guestId === 'object' && obj.guestId.email ? obj.guestId : null;
   const bookingRef =
@@ -67,11 +69,23 @@ const presentPayment = (payment) => {
 
   const amount = roundCurrency(obj.amount ?? 0);
   const refundedAmount = roundCurrency(obj.refundedAmount ?? 0);
+  const hotelMeta = hotelRef
+    ? {
+        id: String(hotelRef._id || hotelRef.id),
+        name: hotelRef.name,
+        slug: hotelRef.slug || null,
+        address: hotelRef.address || {},
+        phone: hotelRef.phone || null,
+        email: hotelRef.email || null,
+        currency: hotelRef.currency || obj.currency || 'PKR',
+      }
+    : null;
 
   return {
     id: String(obj._id || obj.id),
     _id: obj._id || obj.id,
-    hotelId: String(obj.hotelId?._id || obj.hotelId),
+    hotelId: hotelRef ? String(hotelRef._id || hotelRef.id) : String(obj.hotelId),
+    ...(hotelMeta ? { hotel: hotelMeta, hotelSnapshot: hotelMeta } : {}),
     bookingId: bookingRef ? String(bookingRef._id || bookingRef.id) : String(obj.bookingId),
     ...(bookingRef
       ? {
@@ -79,6 +93,10 @@ const presentPayment = (payment) => {
             id: String(bookingRef._id || bookingRef.id),
             bookingNumber: bookingRef.bookingNumber,
             status: bookingRef.status,
+            checkInDate: bookingRef.checkInDate || null,
+            checkOutDate: bookingRef.checkOutDate || null,
+            totalAmount: bookingRef.totalAmount ?? null,
+            balanceDue: bookingRef.balanceDue ?? null,
           },
         }
       : {}),
@@ -93,6 +111,8 @@ const presentPayment = (payment) => {
             id: String(invoiceRef._id || invoiceRef.id),
             invoiceNumber: invoiceRef.invoiceNumber,
             status: invoiceRef.status,
+            totalAmount: invoiceRef.totalAmount ?? null,
+            balanceDue: invoiceRef.balanceDue ?? null,
           },
         }
       : {}),
@@ -103,6 +123,12 @@ const presentPayment = (payment) => {
             id: String(guestRef._id || guestRef.id),
             fullName: `${guestRef.firstName || ''} ${guestRef.lastName || ''}`.trim(),
             email: guestRef.email,
+            phone: guestRef.phone || null,
+          },
+          guestSnapshot: {
+            fullName: `${guestRef.firstName || ''} ${guestRef.lastName || ''}`.trim(),
+            email: guestRef.email,
+            phone: guestRef.phone || null,
           },
         }
       : {}),
@@ -140,9 +166,10 @@ const presentPayment = (payment) => {
 };
 
 const POPULATE_PAYMENT = [
-  { path: 'guestId', select: 'firstName lastName email' },
-  { path: 'bookingId', select: 'bookingNumber status' },
-  { path: 'invoiceId', select: 'invoiceNumber status' },
+  { path: 'hotelId', select: 'name slug address phone email currency' },
+  { path: 'guestId', select: 'firstName lastName email phone' },
+  { path: 'bookingId', select: 'bookingNumber status checkInDate checkOutDate totalAmount balanceDue' },
+  { path: 'invoiceId', select: 'invoiceNumber status totalAmount balanceDue' },
   { path: 'processedBy', select: 'fullName email' },
 ];
 
@@ -664,6 +691,19 @@ const getPaymentById = async (paymentId, actor) => {
   return presentPayment(payment);
 };
 
+const getPrintablePayment = async (paymentId, actor) => {
+  const presented = await getPaymentById(paymentId, actor);
+  return {
+    printable: true,
+    generatedAt: new Date().toISOString(),
+    payment: presented,
+    hotel: presented.hotelSnapshot || presented.hotel || null,
+    guest: presented.guestSnapshot || presented.guest || null,
+    booking: presented.booking || null,
+    invoice: presented.invoice || null,
+  };
+};
+
 const getPaymentsByBooking = async (bookingId, query, actor) => {
   const id = assertObjectId(bookingId, 'booking');
   if (!canReadPayments(actor)) {
@@ -724,6 +764,7 @@ module.exports = {
   processRefund,
   listPayments,
   getPaymentById,
+  getPrintablePayment,
   getPaymentsByBooking,
   getPaymentsByInvoice,
   getPaymentsByGuest,

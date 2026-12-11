@@ -1,6 +1,7 @@
 'use strict';
 
 const mongoose = require('mongoose');
+const { isCloudinaryImageUrl } = require('./imagePolicy');
 
 const mediaItemSchema = new mongoose.Schema(
   {
@@ -127,34 +128,50 @@ const normalizeMediaList = (items = []) => {
   return cleaned;
 };
 
+const normalizeManagedMediaList = (items = []) =>
+  normalizeMediaList(items).filter((item) => isCloudinaryImageUrl(item.url));
+
 /**
  * Keeps legacy `coverImage` and `images: [String]` synced with `media: [mediaItemSchema]`.
  */
 const syncLegacyGalleryFields = (doc, { coverField = 'coverImage', imagesField = 'images' } = {}) => {
-  if (Array.isArray(doc.media) && doc.media.length > 0) {
-    doc.media = normalizeMediaList(doc.media);
-    const primary = doc.media.find((m) => m.isPrimary) || doc.media[0];
+  const rawMedia = Array.isArray(doc.media) ? doc.media : [];
+  const media = normalizeManagedMediaList(rawMedia);
+  if (rawMedia.length > 0) {
+    if (media.length !== rawMedia.length) return;
+    doc.media = media;
+    const primary = media.find((m) => m.isPrimary) || media[0];
     if (coverField) doc[coverField] = primary?.url || null;
-    if (imagesField) doc[imagesField] = doc.media.map((m) => m.url);
+    if (imagesField) doc[imagesField] = media.map((m) => m.url);
     return;
   }
 
-  if (Array.isArray(doc[imagesField]) && doc[imagesField].length > 0) {
-    doc.media = normalizeMediaList(
-      doc[imagesField].map((url, idx) => ({
-        url,
-        isPrimary: coverField && doc[coverField] ? url === doc[coverField] : idx === 0,
-        order: idx,
-      }))
-    );
-    const primary = doc.media.find((m) => m.isPrimary) || doc.media[0];
-    if (coverField && !doc[coverField]) doc[coverField] = primary?.url || null;
+  const rawImages = Array.isArray(doc[imagesField]) ? doc[imagesField] : [];
+  const legacyImages = normalizeManagedMediaList(
+    rawImages.map((url, idx) => ({
+      url,
+      isPrimary: coverField && doc[coverField] ? url === doc[coverField] : idx === 0,
+      order: idx,
+    }))
+  );
+  if (rawImages.length > 0 && legacyImages.length !== rawImages.length) return;
+  if (legacyImages.length > 0) {
+    doc.media = legacyImages;
+    const primary = legacyImages.find((m) => m.isPrimary) || legacyImages[0];
+    if (coverField) doc[coverField] = primary?.url || null;
+    if (imagesField) doc[imagesField] = legacyImages.map((m) => m.url);
     return;
   }
 
-  if (coverField && doc[coverField]) {
-    doc.media = normalizeMediaList([{ url: doc[coverField], isPrimary: true, order: 0 }]);
-    if (imagesField) doc[imagesField] = [doc[coverField]];
+  const legacyCover = coverField
+    ? normalizeManagedMediaList([{ url: doc[coverField], isPrimary: true, order: 0 }])
+    : [];
+  if (legacyCover.length > 0) {
+    doc.media = legacyCover;
+    const primary = legacyCover[0];
+    if (coverField) doc[coverField] = primary?.url || null;
+    if (imagesField) doc[imagesField] = [primary.url];
+    return;
   }
 };
 
@@ -162,5 +179,6 @@ module.exports = {
   mediaItemSchema,
   seoSchema,
   normalizeMediaList,
+  normalizeManagedMediaList,
   syncLegacyGalleryFields,
 };

@@ -7,12 +7,17 @@ const RoomType = require('../roomTypes/roomTypes.model');
 const AppError = require('../../utils/AppError');
 const { ROLES, PERMISSIONS, ROOM_STATUS, HOUSEKEEPING_STATUS, hasPermission } = require('../../config/constants');
 const { paginate, buildSort } = require('../../utils/pagination');
+const { normalizeCloudinaryImageUrl } = require('../../utils/imagePolicy');
+const { uploadImageFile, deleteStoredImage } = require('../../utils/mediaStorage');
+const { normalizeManagedMediaList } = require('../../utils/mediaSchema');
 const {
   escapeRegex,
   parseBooleanQuery,
   assertObjectId,
   assertActorHotelAccess,
 } = require('../../utils/queryHelpers');
+
+const ROOM_TYPE_SELECT = 'name basePrice maxOccupancy bedConfiguration coverImage images';
 
 const ROOM_ALLOWED_SORT_FIELDS = [
   'roomNumber',
@@ -47,6 +52,17 @@ const presentRoom = (room) => {
   const roomTypeRef =
     obj.roomTypeId && typeof obj.roomTypeId === 'object' && obj.roomTypeId.name ? obj.roomTypeId : null;
 
+  const media = normalizeManagedMediaList(obj.media || []);
+  const images =
+    media.length > 0
+      ? media.map((m) => m.url)
+      : (Array.isArray(obj.images) ? obj.images : []).map(normalizeCloudinaryImageUrl).filter(Boolean);
+  const coverImage =
+    media.find((m) => m.isPrimary)?.url ||
+    normalizeCloudinaryImageUrl(obj.coverImage) ||
+    images[0] ||
+    null;
+
   return {
     id: String(obj._id || obj.id),
     _id: obj._id || obj.id,
@@ -61,6 +77,10 @@ const presentRoom = (room) => {
             basePrice: roomTypeRef.basePrice,
             maxOccupancy: roomTypeRef.maxOccupancy,
             bedConfiguration: roomTypeRef.bedConfiguration ?? null,
+            coverImage: normalizeCloudinaryImageUrl(roomTypeRef.coverImage) || null,
+            images: (Array.isArray(roomTypeRef.images) ? roomTypeRef.images : [])
+              .map(normalizeCloudinaryImageUrl)
+              .filter(Boolean),
           },
         }
       : {}),
@@ -69,6 +89,9 @@ const presentRoom = (room) => {
     status: obj.status,
     housekeepingStatus: obj.housekeepingStatus,
     notes: obj.notes ?? null,
+    coverImage,
+    images,
+    media,
     isActive: obj.isActive !== false,
     createdAt: obj.createdAt || null,
     updatedAt: obj.updatedAt || null,
@@ -252,7 +275,7 @@ const createRoom = async (payload, verifiedHotelId) => {
 
   await room.populate([
     { path: 'hotelId', select: 'name slug' },
-    { path: 'roomTypeId', select: 'name basePrice maxOccupancy bedConfiguration' },
+    { path: 'roomTypeId', select: ROOM_TYPE_SELECT },
   ]);
 
   return presentRoom(room);
@@ -281,7 +304,7 @@ const listRooms = async (query, actor) => {
   const [rooms, totalCount] = await Promise.all([
     Room.find(filter)
       .populate('hotelId', 'name slug')
-      .populate('roomTypeId', 'name basePrice maxOccupancy bedConfiguration')
+      .populate('roomTypeId', ROOM_TYPE_SELECT)
       .sort(sort)
       .skip(skip)
       .limit(limit),
@@ -330,7 +353,7 @@ const listAvailableRooms = async (query) => {
   const [rooms, totalCount] = await Promise.all([
     Room.find(filter)
       .populate('hotelId', 'name slug')
-      .populate('roomTypeId', 'name basePrice maxOccupancy bedConfiguration')
+      .populate('roomTypeId', ROOM_TYPE_SELECT)
       .sort(sort)
       .skip(skip)
       .limit(limit),
@@ -349,7 +372,7 @@ const getRoomById = async (roomId, actor) => {
   const id = assertObjectId(roomId, 'room');
   const room = await Room.findById(id)
     .populate('hotelId', 'name slug')
-    .populate('roomTypeId', 'name basePrice maxOccupancy bedConfiguration');
+    .populate('roomTypeId', ROOM_TYPE_SELECT);
   if (!room) throw new AppError('Room not found.', 404);
 
   assertActorHotelAccess(actor, room.hotelId._id || room.hotelId);
@@ -403,11 +426,26 @@ const updateRoom = async (roomId, payload, actor) => {
 
   if (payload.floor !== undefined) room.floor = payload.floor;
   if (payload.notes !== undefined) room.notes = payload.notes;
+  if (payload.media !== undefined) {
+    const normalizedMedia = normalizeManagedMediaList(payload.media);
+    room.media = normalizedMedia;
+    room.images = normalizedMedia.map((m) => m.url);
+    room.coverImage = normalizedMedia.find((m) => m.isPrimary)?.url || normalizedMedia[0]?.url || null;
+  } else {
+    if (payload.coverImage !== undefined) {
+      room.coverImage = normalizeCloudinaryImageUrl(payload.coverImage) || null;
+    }
+    if (payload.images !== undefined) {
+      room.images = Array.isArray(payload.images)
+        ? payload.images.map(normalizeCloudinaryImageUrl).filter(Boolean)
+        : [];
+    }
+  }
 
   await room.save();
   await room.populate([
     { path: 'hotelId', select: 'name slug' },
-    { path: 'roomTypeId', select: 'name basePrice maxOccupancy bedConfiguration' },
+    { path: 'roomTypeId', select: ROOM_TYPE_SELECT },
   ]);
 
   const after = presentRoom(room);
@@ -555,6 +593,112 @@ const setRoomActive = async (roomId, isActive, actor) => {
   };
 };
 
+const uploadRoomMedia = async (roomId, files, actor) => {
+  const id = assertObjectId(roomId, 'room');
+  const room = await Room.findById(id);
+  if (!room) throw new AppError('Room not found.', 404);
+  assertActorHotelAccess(actor, room.hotelId);
+  if (!Array.isArray(files) || files.length === 0) {
+    throw new AppError('No room images were provided.', 422);
+  }
+
+  const existing = normalizeManagedMediaList(room.media || []);
+  const uploadedItems = [];
+  for (const file of files) {
+    const uploaded = await uploadImageFile(file, {
+      folder: `rooms/${room.hotelId}/unit-${id}`,
+    });
+    uploadedItems.push({
+      mediaId: null,
+      url: uploaded.url,
+      publicId: uploaded.publicId,
+      alt: `Room ${room.roomNumber} photograph`,
+      caption: '',
+      isPrimary: existing.length === 0 && uploadedItems.length === 0,
+      order: existing.length + uploadedItems.length,
+    });
+  }
+
+  room.media = normalizeManagedMediaList([...existing, ...uploadedItems]);
+  room.images = room.media.map((item) => item.url);
+  room.coverImage = room.media.find((item) => item.isPrimary)?.url || room.media[0]?.url || null;
+  await room.save();
+  await room.populate([
+    { path: 'hotelId', select: 'name slug' },
+    { path: 'roomTypeId', select: ROOM_TYPE_SELECT },
+  ]);
+  return presentRoom(room);
+};
+
+const replaceRoomMedia = async (roomId, targetPublicId, file, actor) => {
+  const id = assertObjectId(roomId, 'room');
+  const room = await Room.findById(id);
+  if (!room) throw new AppError('Room not found.', 404);
+  assertActorHotelAccess(actor, room.hotelId);
+  if (!file) throw new AppError('Replacement image file is required.', 422);
+
+  const decodedPublicId = decodeURIComponent(String(targetPublicId || '')).replace(/^public-id-/, '');
+  const currentMedia = normalizeManagedMediaList(room.media || []);
+  const targetIndex = currentMedia.findIndex((item) => item.publicId === decodedPublicId);
+  if (targetIndex === -1) {
+    throw new AppError('The selected room image was not found.', 404);
+  }
+
+  const uploaded = await uploadImageFile(file, {
+    folder: `rooms/${room.hotelId}/unit-${id}`,
+  });
+
+  const existingItem = currentMedia[targetIndex];
+  const nextMedia = [...currentMedia];
+  nextMedia[targetIndex] = {
+    mediaId: null,
+    url: uploaded.url,
+    publicId: uploaded.publicId,
+    alt: existingItem.alt || `Room ${room.roomNumber} photograph`,
+    caption: existingItem.caption || '',
+    isPrimary: Boolean(existingItem.isPrimary),
+    order: existingItem.order ?? targetIndex,
+  };
+
+  room.media = normalizeManagedMediaList(nextMedia);
+  room.images = room.media.map((item) => item.url);
+  room.coverImage = room.media.find((item) => item.isPrimary)?.url || room.media[0]?.url || null;
+  await room.save();
+  await room.populate([
+    { path: 'hotelId', select: 'name slug' },
+    { path: 'roomTypeId', select: ROOM_TYPE_SELECT },
+  ]);
+
+  if (decodedPublicId && decodedPublicId !== uploaded.publicId) {
+    await deleteStoredImage({ provider: 'cloudinary', publicId: decodedPublicId }).catch(() => {});
+  }
+  return presentRoom(room);
+};
+
+const removeRoomMedia = async (roomId, publicId, actor) => {
+  const id = assertObjectId(roomId, 'room');
+  const room = await Room.findById(id);
+  if (!room) throw new AppError('Room not found.', 404);
+  assertActorHotelAccess(actor, room.hotelId);
+
+  const decodedPublicId = decodeURIComponent(String(publicId || '')).replace(/^public-id-/, '');
+  const removed = (room.media || []).find((item) => item.publicId === decodedPublicId);
+  if (!removed) throw new AppError('The selected room image was not found.', 404);
+
+  room.media = normalizeManagedMediaList(
+    (room.media || []).filter((item) => item.publicId !== decodedPublicId)
+  );
+  room.images = room.media.map((item) => item.url);
+  room.coverImage = room.media.find((item) => item.isPrimary)?.url || room.media[0]?.url || null;
+  await room.save();
+  await room.populate([
+    { path: 'hotelId', select: 'name slug' },
+    { path: 'roomTypeId', select: ROOM_TYPE_SELECT },
+  ]);
+  await deleteStoredImage({ provider: 'cloudinary', publicId: decodedPublicId }).catch(() => {});
+  return presentRoom(room);
+};
+
 module.exports = {
   ALLOWED_ROOM_STATUS_TRANSITIONS,
   presentRoom,
@@ -563,6 +707,9 @@ module.exports = {
   listAvailableRooms,
   getRoomById,
   updateRoom,
+  uploadRoomMedia,
+  replaceRoomMedia,
+  removeRoomMedia,
   assignRoomType,
   updateRoomStatus,
   updateHousekeepingStatus,

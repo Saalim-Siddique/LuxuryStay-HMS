@@ -1,6 +1,10 @@
 import api from './api';
 
 const settingsService = {
+  getPublicBrand: async () => {
+    const { data } = await api.get('/settings/public/brand');
+    return data?.data?.brand || null;
+  },
   getSystem: async () => {
     const { data } = await api.get('/settings/system');
     return data?.data?.settings || null;

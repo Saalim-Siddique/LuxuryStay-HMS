@@ -22,7 +22,8 @@ import {
 } from '../../components';
 import { BookingSummary, DateRangeSelector, PublicLayout, SeoHead } from '../../components/public';
 import { useAuth } from '../../context/AuthContext';
-import useCms from '../../hooks/useCms';
+import { useBrand } from '../../context/BrandContext';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
 import { bookingService, hotelService, roomTypeService } from '../../services';
 import { ROLES } from '../../utils/constants';
 import { calcNights, formatCurrency, formatDate } from '../../utils/formatters';
@@ -48,10 +49,11 @@ const BookingPage = () => {
 
 const BookingFlow = ({ searchParams }) => {
   const { user, login, registerGuest } = useAuth();
-  const { siteConfig } = useCms();
+  const { brand } = useBrand();
+  const siteConfig = STATIC_SITE_CONFIG;
   const [defaults] = useState(() => getDefaultStayDates(14, 3));
-  const bookingCopy = siteConfig?.pageCopy?.bookingPage || {};
-  const bookingSeo = siteConfig?.seo?.pages?.booking || {};
+  const bookingCopy = siteConfig.pageCopy.bookingPage;
+  const bookingSeo = siteConfig.seo.pages.booking;
 
   const [hotels, setHotels] = useState([]);
   const [loadingCatalog, setLoadingCatalog] = useState(true);
@@ -104,17 +106,26 @@ const BookingFlow = ({ searchParams }) => {
         const normalized = (hotelsRes.items || []).map((h) =>
           normalizePublicHotel(h, roomTypesRes.items || [])
         );
-        setHotels(normalized);
+        const eligibleHotels = normalized.filter((h) => h.rooms.length > 0);
+        setHotels(eligibleHotels);
 
-        if (normalized.length > 0) {
+        if (eligibleHotels.length > 0) {
+          const hotelParam = searchParams.get('hotel') || '';
           const initialHotel =
-            normalized.find((h) => h.slug === searchParams.get('hotel')) || normalized[0];
+            eligibleHotels.find(
+              (h) =>
+                h.slug === hotelParam ||
+                String(h.id) === hotelParam ||
+                String(h._id) === hotelParam
+            ) || eligibleHotels[0];
           setSelectedHotelSlug(initialHotel.slug);
+          const roomParam = searchParams.get('room') || '';
           const initialRoom =
             initialHotel.rooms.find(
               (r) =>
-                r.slug === searchParams.get('room') ||
-                String(r.id) === searchParams.get('room')
+                r.slug === roomParam ||
+                String(r.id) === roomParam ||
+                String(r._id) === roomParam
             ) || initialHotel.rooms[0];
           setSelectedRoomSlug(initialRoom?.slug || '');
         }
@@ -350,13 +361,18 @@ const BookingFlow = ({ searchParams }) => {
   }
 
   if (!selectedHotel || !selectedRoom) {
+    const hotelCatalogEmpty = hotels.length === 0;
     return (
       <PublicLayout>
         <section className="ls-public-section">
           <div className="ls-public-container">
             <EmptyState
-              title="No active hotels or suites configured"
-              description="Once properties and room types are activated, reservations can be completed here."
+              title={hotelCatalogEmpty ? 'No active hotels configured' : 'No published room types for this hotel'}
+              description={
+                hotelCatalogEmpty
+                  ? 'There are currently no active properties available for public booking.'
+                  : 'This hotel is active, but it has no published room types available for reservations.'
+              }
               action={{ label: 'Return Home', to: '/' }}
             />
           </div>
@@ -365,9 +381,10 @@ const BookingFlow = ({ searchParams }) => {
     );
   }
 
+  const brandName = brand?.brandName || siteConfig.brand.name;
   const pageSeoTitle = confirmedBooking
-    ? `Folio ${confirmedBooking.bookingNumber} — ${siteConfig?.brand?.name || 'LuxuryStay'}`
-    : bookingSeo.title || 'Book Your Stay — LuxuryStay';
+    ? `Folio ${confirmedBooking.bookingNumber} — ${brandName}`
+    : `Book Your Stay — ${brandName}`;
 
   return (
     <PublicLayout>
@@ -787,7 +804,7 @@ const BookingFlow = ({ searchParams }) => {
                           <Input
                             label={authMode === 'register' ? 'Create Account Password' : 'Account Password'}
                             type="password"
-                            placeholder="8+ characters with letters and numbers"
+                            placeholder="Enter your password"
                             value={guestForm.password}
                             onChange={(e) => handleGuestChange('password', e.target.value)}
                             error={errors.password}

@@ -19,28 +19,6 @@ const {
 
 const DEMO_PASSWORD = process.env.DEMO_SEED_PASSWORD || 'LuxuryDemo@2026';
 
-/**
- * Curated image filenames from client/public/images/public/ uploaded once to Cloudinary.
- */
-const IMAGE_CATALOG = [
-  { key: 'hero_courtyard', fileName: 'hero-grand-courtyard.jpg', folder: 'hero', alt: 'LuxuryStay Pakistan illuminated hotel courtyard and pool at dusk', caption: 'Evening courtyard and reflection pool' },
-  { key: 'lobby_salon', fileName: 'editorial-lobby-salon.jpg', folder: 'interiors', alt: 'Warm wood-panelled guest reading lounge and salon', caption: 'Guest reading salon and quiet lounge' },
-  { key: 'fine_dining', fileName: 'experience-fine-dining.jpg', folder: 'dining', alt: 'Candlelit hotel dining room with regional Pakistani cuisine', caption: 'Signature evening dining room' },
-  { key: 'thermal_spa', fileName: 'experience-thermal-spa.jpg', folder: 'wellness', alt: 'Tranquil indoor stone spa and thermal plunge pool', caption: 'Thermal spa and wellness sanctuary' },
-  { key: 'karachi_resort', fileName: 'hotel-menorca-brisa.jpg', folder: 'hotels', alt: 'LuxuryStay Azure Crown courtyard pool and cabanas in Karachi', caption: 'Azure Crown pool terrace' },
-  { key: 'karachi_coast', fileName: 'hotel-amalfi-belvedere.jpg', folder: 'hotels', alt: 'Coastal infinity pool terrace overlooking the Arabian Sea', caption: 'Arabian Sea infinity terrace' },
-  { key: 'lahore_heritage', fileName: 'hotel-milan-aurelia.jpg', folder: 'hotels', alt: 'LuxuryStay Mughal Grand stone arches and fountain courtyard in Lahore', caption: 'Mughal Grand heritage courtyard' },
-  { key: 'islamabad_lobby', fileName: 'hotel-ny-pemberton.jpg', folder: 'hotels', alt: 'LuxuryStay Margalla Royale grand sunlit reception hall in Islamabad', caption: 'Margalla Royale sunlit atrium' },
-  { key: 'peshawar_serai', fileName: 'hotel-paris-lumiere.jpg', folder: 'hotels', alt: 'LuxuryStay Khyber Imperial warm limestone courtyard in Peshawar', caption: 'Khyber Imperial courtyard garden' },
-  { key: 'northern_valley', fileName: 'hotel-alula-rimal.jpg', folder: 'hotels', alt: 'Mountain stone sanctuary villas framed by Karakoram peaks at twilight', caption: 'Karakoram twilight stone villas' },
-  { key: 'room_classic', fileName: 'room-classic-garden.jpg', folder: 'rooms', alt: 'Classic Garden Room with warm timber accents and crisp linens', caption: 'Classic Garden Room' },
-  { key: 'room_deluxe', fileName: 'room-deluxe-terrace.jpg', folder: 'rooms', alt: 'Deluxe Terrace Room overlooking city and skyline lights', caption: 'Deluxe Terrace Room' },
-  { key: 'room_villa', fileName: 'room-desert-villa.jpg', folder: 'rooms', alt: 'Mountain Valley Pavilion with stone terrace and lounge seating', caption: 'Valley View Pavilion' },
-  { key: 'room_presidential', fileName: 'room-presidential-sanctuary.jpg', folder: 'rooms', alt: 'Presidential Suite bedroom with bespoke upholstery and warm lighting', caption: 'Presidential Sanctuary Suite' },
-  { key: 'room_courtyard', fileName: 'room-royal-courtyard.jpg', folder: 'rooms', alt: 'Royal Courtyard Suite with plush twin and king bedding', caption: 'Royal Courtyard Suite' },
-  { key: 'room_timber', fileName: 'room-ryokan-suite.jpg', folder: 'rooms', alt: 'Timber Heritage Suite designed with natural cedar and calm tones', caption: 'Cedar Timber Suite' },
-];
-
 const HOTELS_CATALOG = [
   {
     code: 'KHI',
@@ -94,7 +72,6 @@ const HOTELS_CATALOG = [
       'high-speed-wifi',
       'valet-parking',
     ],
-    imageKeys: ['karachi_resort', 'karachi_coast', 'fine_dining', 'lobby_salon'],
     seo: {
       title: 'LuxuryStay Azure Crown Karachi — 5-Star Coastal Hotel',
       description:
@@ -103,7 +80,6 @@ const HOTELS_CATALOG = [
     settings: {
       bookingPrefix: 'KHI',
       invoicePrefix: 'INV-KHI',
-      loyaltyPointsPerDollar: 2,
       pricingPolicy: {
         standardTax: {
           enabled: true,
@@ -160,7 +136,6 @@ const HOTELS_CATALOG = [
         isFeatured: false,
         displayOrder: 1,
         amenities: ['high-speed-wifi', 'in-suite-dining', 'concierge-desk'],
-        imageKeys: ['room_classic', 'room_courtyard'],
       },
       {
         name: 'Arabian Sea Deluxe Terrace',
@@ -176,7 +151,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 2,
         amenities: ['private-terrace', 'marble-bath', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_deluxe', 'karachi_coast'],
       },
       {
         name: 'Sindh Executive Suite',
@@ -192,7 +166,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 3,
         amenities: ['private-terrace', 'marble-bath', 'butler-service', 'airport-transfer', 'high-speed-wifi'],
-        imageKeys: ['room_courtyard', 'lobby_salon'],
       },
       {
         name: 'Royal Clifton Seafront Suite',
@@ -208,7 +181,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 4,
         amenities: ['private-terrace', 'marble-bath', 'butler-service', 'airport-transfer', 'in-suite-dining', 'high-speed-wifi'],
-        imageKeys: ['room_presidential', 'karachi_resort'],
       },
     ],
     rooms: [
@@ -222,12 +194,12 @@ const HOTELS_CATALOG = [
       { roomNumber: '402', floor: 4, rtIdx: 3 },
     ],
     services: [
-      { name: 'Clifton Charcoal Grill & Karahi Dinner', category: SERVICE_CATEGORY.RESTAURANT, price: 5800, unit: 'per person', subtitle: 'Fresh Arabian Sea catch & traditional Peshawari-style mutton karahi', location: 'Marine Terrace Grill', availabilityHours: '19:00 – 23:30', imageKey: 'fine_dining' },
-      { name: '24-Hour Seafront In-Room Dining', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 3200, unit: 'per platter', subtitle: 'Artisan club sandwiches, biryani, and chai delivered to your balcony', location: 'In-Suite Service', availabilityHours: 'Open 24 Hours', imageKey: 'room_deluxe' },
-      { name: 'Express Laundry & Steam Pressing', category: SERVICE_CATEGORY.LAUNDRY, price: 1800, unit: 'per garment set', subtitle: 'Same-day garment care returned within 4 hours', location: 'Valet Desk', availabilityHours: '07:00 – 21:00', imageKey: 'room_classic' },
-      { name: 'Arabian Sea Aromatherapy Massage', category: SERVICE_CATEGORY.SPA, price: 11500, unit: '60-minute session', subtitle: 'Calming botanical oil massage and steam suite access', location: 'Clifton Wellness Wing', availabilityHours: '09:00 – 21:00', imageKey: 'thermal_spa', requiresActiveStay: true },
-      { name: 'Jinnah Airport Chauffeur Transfer', category: SERVICE_CATEGORY.TRANSPORT, price: 6500, unit: 'one-way sedan', subtitle: 'Private air-conditioned executive sedan meet-and-greet at KHI', location: 'Main Porte-Cochère', availabilityHours: 'Open 24 Hours', imageKey: 'karachi_resort', requiresActiveStay: false },
-      { name: 'Sunset Clifton & Manora Coastal Tour', category: SERVICE_CATEGORY.ACTIVITY, price: 14500, unit: 'per couple', subtitle: 'Guided evening harbour cruise and historic lighthouse walk', location: 'Concierge Desk', availabilityHours: '16:00 – 19:30', imageKey: 'karachi_coast', requiresActiveStay: false },
+      { name: 'Clifton Charcoal Grill & Karahi Dinner', category: SERVICE_CATEGORY.RESTAURANT, price: 5800, unit: 'per person', subtitle: 'Fresh Arabian Sea catch & traditional Peshawari-style mutton karahi', location: 'Marine Terrace Grill', availabilityHours: '19:00 – 23:30' },
+      { name: '24-Hour Seafront In-Room Dining', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 3200, unit: 'per platter', subtitle: 'Artisan club sandwiches, biryani, and chai delivered to your balcony', location: 'In-Suite Service', availabilityHours: 'Open 24 Hours' },
+      { name: 'Express Laundry & Steam Pressing', category: SERVICE_CATEGORY.LAUNDRY, price: 1800, unit: 'per garment set', subtitle: 'Same-day garment care returned within 4 hours', location: 'Valet Desk', availabilityHours: '07:00 – 21:00' },
+      { name: 'Arabian Sea Aromatherapy Massage', category: SERVICE_CATEGORY.SPA, price: 11500, unit: '60-minute session', subtitle: 'Calming botanical oil massage and steam suite access', location: 'Clifton Wellness Wing', availabilityHours: '09:00 – 21:00', requiresActiveStay: true },
+      { name: 'Jinnah Airport Chauffeur Transfer', category: SERVICE_CATEGORY.TRANSPORT, price: 6500, unit: 'one-way sedan', subtitle: 'Private air-conditioned executive sedan meet-and-greet at KHI', location: 'Main Porte-Cochère', availabilityHours: 'Open 24 Hours', requiresActiveStay: false },
+      { name: 'Sunset Clifton & Manora Coastal Tour', category: SERVICE_CATEGORY.ACTIVITY, price: 14500, unit: 'per couple', subtitle: 'Guided evening harbour cruise and historic lighthouse walk', location: 'Concierge Desk', availabilityHours: '16:00 – 19:30', requiresActiveStay: false },
     ],
   },
   {
@@ -283,7 +255,6 @@ const HOTELS_CATALOG = [
       'high-speed-wifi',
       'valet-parking',
     ],
-    imageKeys: ['lahore_heritage', 'hero_courtyard', 'fine_dining', 'lobby_salon'],
     seo: {
       title: 'LuxuryStay Mughal Grand Lahore — 5-Star Boutique Hotel',
       description:
@@ -292,7 +263,6 @@ const HOTELS_CATALOG = [
     settings: {
       bookingPrefix: 'LHE',
       invoicePrefix: 'INV-LHE',
-      loyaltyPointsPerDollar: 2,
       pricingPolicy: {
         standardTax: {
           enabled: true,
@@ -349,7 +319,6 @@ const HOTELS_CATALOG = [
         isFeatured: false,
         displayOrder: 1,
         amenities: ['high-speed-wifi', 'in-suite-dining', 'concierge-desk'],
-        imageKeys: ['room_classic', 'lahore_heritage'],
       },
       {
         name: 'Chinar Deluxe Veranda',
@@ -365,7 +334,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 2,
         amenities: ['private-terrace', 'marble-bath', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_deluxe', 'room_courtyard'],
       },
       {
         name: 'Badshahi Executive Suite',
@@ -381,7 +349,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 3,
         amenities: ['marble-bath', 'butler-service', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_courtyard', 'lobby_salon'],
       },
       {
         name: 'Shalamar Royal Residence',
@@ -397,7 +364,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 4,
         amenities: ['private-terrace', 'marble-bath', 'butler-service', 'airport-transfer', 'high-speed-wifi'],
-        imageKeys: ['room_presidential', 'lahore_heritage'],
       },
     ],
     rooms: [
@@ -410,12 +376,12 @@ const HOTELS_CATALOG = [
       { roomNumber: '401', floor: 4, rtIdx: 3 },
     ],
     services: [
-      { name: 'Shahi Haveli Tawa & Nihari Feast', category: SERVICE_CATEGORY.DINING, price: 4800, unit: 'per guest', subtitle: 'Slow-cooked Lahori heritage platters in our courtyard dining hall', location: 'Courtyard Veranda', availabilityHours: '19:30 – 23:30', imageKey: 'fine_dining' },
-      { name: 'Lahori Sunday Nashta Tray', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2900, unit: 'for two', subtitle: 'Freshly prepared halwa puri, channay, lassi, and cardamom chai', location: 'In-Room Dining', availabilityHours: '07:00 – 11:30', imageKey: 'room_classic' },
-      { name: 'Heritage Garment Dry Cleaning', category: SERVICE_CATEGORY.LAUNDRY, price: 2200, unit: 'per suit', subtitle: 'Delicate care for formal sherwanis, silk, and business attire', location: 'Housekeeping Valet', availabilityHours: '08:00 – 20:00', imageKey: 'room_courtyard' },
-      { name: 'Saffron & Cedar Hammam Ritual', category: SERVICE_CATEGORY.SPA, price: 10500, unit: '75-minute session', subtitle: 'Warm steam exfoliation followed by full-body oil therapy', location: 'Zenana Wellness Pavilion', availabilityHours: '09:00 – 21:00', imageKey: 'thermal_spa' },
-      { name: 'Allama Iqbal Airport Pickup (LHE)', category: SERVICE_CATEGORY.TRANSPORT, price: 5500, unit: 'one-way transfer', subtitle: 'Executive SUV pickup from Allama Iqbal International Airport', location: 'Main Porch', availabilityHours: 'Open 24 Hours', imageKey: 'lahore_heritage', requiresActiveStay: false },
-      { name: 'Walled City & Shahi Qila Guided Walk', category: SERVICE_CATEGORY.ACTIVITY, price: 9500, unit: 'per group (up to 4)', subtitle: 'Private historian walk through Delhi Gate, Wazir Khan Mosque, and Fort', location: 'Concierge Desk', availabilityHours: '09:00 – 17:00', imageKey: 'lobby_salon', requiresActiveStay: false },
+      { name: 'Shahi Haveli Tawa & Nihari Feast', category: SERVICE_CATEGORY.DINING, price: 4800, unit: 'per guest', subtitle: 'Slow-cooked Lahori heritage platters in our courtyard dining hall', location: 'Courtyard Veranda', availabilityHours: '19:30 – 23:30' },
+      { name: 'Lahori Sunday Nashta Tray', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2900, unit: 'for two', subtitle: 'Freshly prepared halwa puri, channay, lassi, and cardamom chai', location: 'In-Room Dining', availabilityHours: '07:00 – 11:30' },
+      { name: 'Heritage Garment Dry Cleaning', category: SERVICE_CATEGORY.LAUNDRY, price: 2200, unit: 'per suit', subtitle: 'Delicate care for formal sherwanis, silk, and business attire', location: 'Housekeeping Valet', availabilityHours: '08:00 – 20:00' },
+      { name: 'Saffron & Cedar Hammam Ritual', category: SERVICE_CATEGORY.SPA, price: 10500, unit: '75-minute session', subtitle: 'Warm steam exfoliation followed by full-body oil therapy', location: 'Zenana Wellness Pavilion', availabilityHours: '09:00 – 21:00' },
+      { name: 'Allama Iqbal Airport Pickup (LHE)', category: SERVICE_CATEGORY.TRANSPORT, price: 5500, unit: 'one-way transfer', subtitle: 'Executive SUV pickup from Allama Iqbal International Airport', location: 'Main Porch', availabilityHours: 'Open 24 Hours', requiresActiveStay: false },
+      { name: 'Walled City & Shahi Qila Guided Walk', category: SERVICE_CATEGORY.ACTIVITY, price: 9500, unit: 'per group (up to 4)', subtitle: 'Private historian walk through Delhi Gate, Wazir Khan Mosque, and Fort', location: 'Concierge Desk', availabilityHours: '09:00 – 17:00', requiresActiveStay: false },
     ],
   },
   {
@@ -471,7 +437,6 @@ const HOTELS_CATALOG = [
       'high-speed-wifi',
       'valet-parking',
     ],
-    imageKeys: ['islamabad_lobby', 'hero_courtyard', 'lobby_salon', 'thermal_spa'],
     seo: {
       title: 'LuxuryStay Margalla Royale Islamabad — 5-Star Hotel in F-6',
       description:
@@ -480,7 +445,6 @@ const HOTELS_CATALOG = [
     settings: {
       bookingPrefix: 'ISB',
       invoicePrefix: 'INV-ISB',
-      loyaltyPointsPerDollar: 2,
       pricingPolicy: {
         standardTax: {
           enabled: true,
@@ -537,7 +501,6 @@ const HOTELS_CATALOG = [
         isFeatured: false,
         displayOrder: 1,
         amenities: ['high-speed-wifi', 'in-suite-dining', 'concierge-desk'],
-        imageKeys: ['room_classic', 'islamabad_lobby'],
       },
       {
         name: 'Margalla Terrace Suite',
@@ -553,7 +516,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 2,
         amenities: ['private-terrace', 'marble-bath', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_deluxe', 'room_courtyard'],
       },
       {
         name: 'Diplomat Executive Suite',
@@ -569,7 +531,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 3,
         amenities: ['private-terrace', 'marble-bath', 'butler-service', 'airport-transfer', 'high-speed-wifi'],
-        imageKeys: ['room_courtyard', 'lobby_salon'],
       },
       {
         name: 'Kohsar Presidential Penthouse',
@@ -585,7 +546,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 4,
         amenities: ['private-terrace', 'marble-bath', 'butler-service', 'airport-transfer', 'in-suite-dining', 'high-speed-wifi'],
-        imageKeys: ['room_presidential', 'islamabad_lobby'],
       },
     ],
     rooms: [
@@ -599,12 +559,12 @@ const HOTELS_CATALOG = [
       { roomNumber: '402', floor: 4, rtIdx: 3 },
     ],
     services: [
-      { name: 'Potohar Grill & Seasonal Tasting Menu', category: SERVICE_CATEGORY.RESTAURANT, price: 5400, unit: 'per person', subtitle: 'Wood-fired dishes featuring northern trout and organic Potohar produce', location: 'The Margalla Veranda', availabilityHours: '18:30 – 23:00', imageKey: 'fine_dining' },
-      { name: 'Executive Working Lunch Box', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 3100, unit: 'per set', subtitle: 'Freshly prepared gourmet wrap, seasonal salad, and fruit tart', location: 'In-Suite Service', availabilityHours: '11:00 – 22:00', imageKey: 'lobby_salon' },
-      { name: 'Express Suit Pressing & Laundry', category: SERVICE_CATEGORY.LAUNDRY, price: 1600, unit: 'per order', subtitle: '2-hour diplomatic turnaround for shirts, jackets, and formal wear', location: 'Valet Desk', availabilityHours: '06:30 – 22:00', imageKey: 'room_classic' },
-      { name: 'Himalayan Cedar Deep Tissue Spa', category: SERVICE_CATEGORY.SPA, price: 12000, unit: '60-minute session', subtitle: 'Restorative muscle therapy with warm herbal compresses', location: 'Margalla Spa Suite', availabilityHours: '09:00 – 21:00', imageKey: 'thermal_spa' },
-      { name: 'Islamabad Airport Executive Pickup (ISB)', category: SERVICE_CATEGORY.TRANSPORT, price: 7500, unit: 'one-way sedan', subtitle: 'Chauffeur meet-and-greet from Islamabad International Airport via Motorway', location: 'Lobby Arrivals', availabilityHours: 'Open 24 Hours', imageKey: 'islamabad_lobby', requiresActiveStay: false },
-      { name: 'Daman-e-Koh & Margalla Sunrise Hike', category: SERVICE_CATEGORY.ACTIVITY, price: 6800, unit: 'per guest', subtitle: 'Naturalist-led morning walk along Trail 5 with picnic breakfast', location: 'Concierge Desk', availabilityHours: '06:30 – 10:00', imageKey: 'northern_valley', requiresActiveStay: false },
+      { name: 'Potohar Grill & Seasonal Tasting Menu', category: SERVICE_CATEGORY.RESTAURANT, price: 5400, unit: 'per person', subtitle: 'Wood-fired dishes featuring northern trout and organic Potohar produce', location: 'The Margalla Veranda', availabilityHours: '18:30 – 23:00' },
+      { name: 'Executive Working Lunch Box', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 3100, unit: 'per set', subtitle: 'Freshly prepared gourmet wrap, seasonal salad, and fruit tart', location: 'In-Suite Service', availabilityHours: '11:00 – 22:00' },
+      { name: 'Express Suit Pressing & Laundry', category: SERVICE_CATEGORY.LAUNDRY, price: 1600, unit: 'per order', subtitle: '2-hour diplomatic turnaround for shirts, jackets, and formal wear', location: 'Valet Desk', availabilityHours: '06:30 – 22:00' },
+      { name: 'Himalayan Cedar Deep Tissue Spa', category: SERVICE_CATEGORY.SPA, price: 12000, unit: '60-minute session', subtitle: 'Restorative muscle therapy with warm herbal compresses', location: 'Margalla Spa Suite', availabilityHours: '09:00 – 21:00' },
+      { name: 'Islamabad Airport Executive Pickup (ISB)', category: SERVICE_CATEGORY.TRANSPORT, price: 7500, unit: 'one-way sedan', subtitle: 'Chauffeur meet-and-greet from Islamabad International Airport via Motorway', location: 'Lobby Arrivals', availabilityHours: 'Open 24 Hours', requiresActiveStay: false },
+      { name: 'Daman-e-Koh & Margalla Sunrise Hike', category: SERVICE_CATEGORY.ACTIVITY, price: 6800, unit: 'per guest', subtitle: 'Naturalist-led morning walk along Trail 5 with picnic breakfast', location: 'Concierge Desk', availabilityHours: '06:30 – 10:00', requiresActiveStay: false },
     ],
   },
   {
@@ -657,7 +617,6 @@ const HOTELS_CATALOG = [
       'high-speed-wifi',
       'valet-parking',
     ],
-    imageKeys: ['room_timber', 'northern_valley', 'lobby_salon', 'fine_dining'],
     seo: {
       title: 'LuxuryStay Pinecrest Retreat Murree — Kashmir Point Mountain Retreat',
       description:
@@ -666,7 +625,6 @@ const HOTELS_CATALOG = [
     settings: {
       bookingPrefix: 'MRE',
       invoicePrefix: 'INV-MRE',
-      loyaltyPointsPerDollar: 1,
       pricingPolicy: {
         standardTax: {
           enabled: true,
@@ -723,7 +681,6 @@ const HOTELS_CATALOG = [
         isFeatured: false,
         displayOrder: 1,
         amenities: ['high-speed-wifi', 'in-suite-dining', 'concierge-desk'],
-        imageKeys: ['room_timber', 'room_classic'],
       },
       {
         name: 'Kashmir Ridge Fireplace Room',
@@ -739,7 +696,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 2,
         amenities: ['fireplace', 'private-terrace', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_deluxe', 'room_timber'],
       },
       {
         name: 'Family Pine Chalet Suite',
@@ -755,7 +711,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 3,
         amenities: ['fireplace', 'private-terrace', 'marble-bath', 'high-speed-wifi'],
-        imageKeys: ['room_courtyard', 'room_timber'],
       },
       {
         name: 'Governor Ridge Loft',
@@ -771,7 +726,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 4,
         amenities: ['fireplace', 'private-terrace', 'marble-bath', 'butler-service', 'high-speed-wifi'],
-        imageKeys: ['room_presidential', 'northern_valley'],
       },
     ],
     rooms: [
@@ -784,12 +738,12 @@ const HOTELS_CATALOG = [
       { roomNumber: '401', floor: 4, rtIdx: 3 },
     ],
     services: [
-      { name: 'Bonfire BBQ & Kashmiri Chai Evening', category: SERVICE_CATEGORY.DINING, price: 3600, unit: 'per guest', subtitle: 'Fireside seekh kababs, parathas, and pistachio Kashmiri chai under the pines', location: 'Pine Ridge Lawn', availabilityHours: '18:30 – 22:30', imageKey: 'fine_dining' },
-      { name: 'Fireside Breakfast & Omelette Tray', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2200, unit: 'for two', subtitle: 'Warm parathas, farm eggs, local honey, and spiced tea served in room', location: 'In-Room Dining', availabilityHours: '07:00 – 11:00', imageKey: 'room_timber' },
-      { name: 'Winter Coat & Wool Care Laundry', category: SERVICE_CATEGORY.LAUNDRY, price: 1500, unit: 'per bag', subtitle: 'Gentle warm drying and steam refresh for jackets and shawls', location: 'Housekeeping Desk', availabilityHours: '08:00 – 20:00', imageKey: 'room_classic' },
-      { name: 'Cedar Steam & Hot Stone Massage', category: SERVICE_CATEGORY.SPA, price: 8500, unit: '60-minute session', subtitle: 'Warm river-stone massage to ease mountain chill', location: 'Ridge Wellness Room', availabilityHours: '10:00 – 20:00', imageKey: 'thermal_spa' },
-      { name: 'Murree Expressway Transfer from Islamabad', category: SERVICE_CATEGORY.TRANSPORT, price: 9500, unit: 'one-way SUV', subtitle: 'Comfortable 4x4 SUV pickup from Islamabad city or ISB airport', location: 'Front Porch', availabilityHours: '07:00 – 22:00', imageKey: 'northern_valley', requiresActiveStay: false },
-      { name: 'Patriata & Bhurban Pine Trail Excursion', category: SERVICE_CATEGORY.ACTIVITY, price: 6200, unit: 'per group', subtitle: 'Half-day guided ridge drive with picnic basket', location: 'Concierge Desk', availabilityHours: '09:30 – 16:00', imageKey: 'room_villa', requiresActiveStay: false },
+      { name: 'Bonfire BBQ & Kashmiri Chai Evening', category: SERVICE_CATEGORY.DINING, price: 3600, unit: 'per guest', subtitle: 'Fireside seekh kababs, parathas, and pistachio Kashmiri chai under the pines', location: 'Pine Ridge Lawn', availabilityHours: '18:30 – 22:30' },
+      { name: 'Fireside Breakfast & Omelette Tray', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2200, unit: 'for two', subtitle: 'Warm parathas, farm eggs, local honey, and spiced tea served in room', location: 'In-Room Dining', availabilityHours: '07:00 – 11:00' },
+      { name: 'Winter Coat & Wool Care Laundry', category: SERVICE_CATEGORY.LAUNDRY, price: 1500, unit: 'per bag', subtitle: 'Gentle warm drying and steam refresh for jackets and shawls', location: 'Housekeeping Desk', availabilityHours: '08:00 – 20:00' },
+      { name: 'Cedar Steam & Hot Stone Massage', category: SERVICE_CATEGORY.SPA, price: 8500, unit: '60-minute session', subtitle: 'Warm river-stone massage to ease mountain chill', location: 'Ridge Wellness Room', availabilityHours: '10:00 – 20:00' },
+      { name: 'Murree Expressway Transfer from Islamabad', category: SERVICE_CATEGORY.TRANSPORT, price: 9500, unit: 'one-way SUV', subtitle: 'Comfortable 4x4 SUV pickup from Islamabad city or ISB airport', location: 'Front Porch', availabilityHours: '07:00 – 22:00', requiresActiveStay: false },
+      { name: 'Patriata & Bhurban Pine Trail Excursion', category: SERVICE_CATEGORY.ACTIVITY, price: 6200, unit: 'per group', subtitle: 'Half-day guided ridge drive with picnic basket', location: 'Concierge Desk', availabilityHours: '09:30 – 16:00', requiresActiveStay: false },
     ],
   },
   {
@@ -843,7 +797,6 @@ const HOTELS_CATALOG = [
       'high-speed-wifi',
       'valet-parking',
     ],
-    imageKeys: ['northern_valley', 'room_villa', 'fine_dining', 'lobby_salon'],
     seo: {
       title: 'LuxuryStay Karakoram Heights Hunza — 5-Star Karimabad Mountain Sanctuary',
       description:
@@ -852,7 +805,6 @@ const HOTELS_CATALOG = [
     settings: {
       bookingPrefix: 'HNZ',
       invoicePrefix: 'INV-HNZ',
-      loyaltyPointsPerDollar: 2,
       pricingPolicy: {
         standardTax: {
           enabled: true,
@@ -909,7 +861,6 @@ const HOTELS_CATALOG = [
         isFeatured: false,
         displayOrder: 1,
         amenities: ['high-speed-wifi', 'in-suite-dining', 'concierge-desk'],
-        imageKeys: ['room_villa', 'room_classic'],
       },
       {
         name: 'Rakaposhi Horizon Terrace',
@@ -925,7 +876,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 2,
         amenities: ['fireplace', 'private-terrace', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_deluxe', 'northern_valley'],
       },
       {
         name: 'Baltit Heritage Suite',
@@ -941,7 +891,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 3,
         amenities: ['fireplace', 'private-terrace', 'marble-bath', 'butler-service', 'high-speed-wifi'],
-        imageKeys: ['room_timber', 'room_villa'],
       },
       {
         name: 'Karakoram Royal Pavilion',
@@ -957,7 +906,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 4,
         amenities: ['fireplace', 'private-terrace', 'marble-bath', 'butler-service', 'airport-transfer', 'high-speed-wifi'],
-        imageKeys: ['room_presidential', 'northern_valley'],
       },
     ],
     rooms: [
@@ -970,12 +918,12 @@ const HOTELS_CATALOG = [
       { roomNumber: '401', floor: 4, rtIdx: 3 },
     ],
     services: [
-      { name: 'Hunza Orchard Tasting & Chapshuro Dinner', category: SERVICE_CATEGORY.DINING, price: 4600, unit: 'per guest', subtitle: 'Apricot soup, organic yak-inspired stews, chapshuro, and walnut tart', location: 'Rakaposhi Terrace', availabilityHours: '19:00 – 22:30', imageKey: 'fine_dining' },
-      { name: 'Sunrise Peak Breakfast Basket', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2800, unit: 'for two', subtitle: 'Buckwheat pancakes, Hunza apricot jam, organic eggs, and saffron kahwa', location: 'In-Suite Service', availabilityHours: '06:30 – 10:30', imageKey: 'room_villa' },
-      { name: 'Mountain Trekking Gear & Laundry Care', category: SERVICE_CATEGORY.LAUNDRY, price: 1700, unit: 'per load', subtitle: 'Same-day washing and warm air-drying for outdoor wear', location: 'Lodge Valet', availabilityHours: '08:00 – 20:00', imageKey: 'room_timber' },
-      { name: 'Glacial Mineral Hot Bath & Massage', category: SERVICE_CATEGORY.SPA, price: 11000, unit: '75-minute session', subtitle: 'Warm mineral soak with sea-buckthorn oil massage', location: 'Stone Wellness Pavilion', availabilityHours: '10:00 – 21:00', imageKey: 'thermal_spa' },
-      { name: 'Gilgit Airport 4x4 Transfer (GIL)', category: SERVICE_CATEGORY.TRANSPORT, price: 12000, unit: 'one-way 4x4', subtitle: 'Scenic Karakoram Highway transfer from Gilgit Airport to Karimabad', location: 'Main Courtyard', availabilityHours: '06:00 – 20:00', imageKey: 'northern_valley', requiresActiveStay: false },
-      { name: 'Attabad Lake & Passu Cones Jeep Safari', category: SERVICE_CATEGORY.ACTIVITY, price: 18500, unit: 'full-day private jeep', subtitle: 'Private 4x4 journey with local guide to Attabad Lake, Hussaini Bridge, and Passu', location: 'Concierge Desk', availabilityHours: '08:30 – 17:30', imageKey: 'northern_valley', requiresActiveStay: false },
+      { name: 'Hunza Orchard Tasting & Chapshuro Dinner', category: SERVICE_CATEGORY.DINING, price: 4600, unit: 'per guest', subtitle: 'Apricot soup, organic yak-inspired stews, chapshuro, and walnut tart', location: 'Rakaposhi Terrace', availabilityHours: '19:00 – 22:30' },
+      { name: 'Sunrise Peak Breakfast Basket', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2800, unit: 'for two', subtitle: 'Buckwheat pancakes, Hunza apricot jam, organic eggs, and saffron kahwa', location: 'In-Suite Service', availabilityHours: '06:30 – 10:30' },
+      { name: 'Mountain Trekking Gear & Laundry Care', category: SERVICE_CATEGORY.LAUNDRY, price: 1700, unit: 'per load', subtitle: 'Same-day washing and warm air-drying for outdoor wear', location: 'Lodge Valet', availabilityHours: '08:00 – 20:00' },
+      { name: 'Glacial Mineral Hot Bath & Massage', category: SERVICE_CATEGORY.SPA, price: 11000, unit: '75-minute session', subtitle: 'Warm mineral soak with sea-buckthorn oil massage', location: 'Stone Wellness Pavilion', availabilityHours: '10:00 – 21:00' },
+      { name: 'Gilgit Airport 4x4 Transfer (GIL)', category: SERVICE_CATEGORY.TRANSPORT, price: 12000, unit: 'one-way 4x4', subtitle: 'Scenic Karakoram Highway transfer from Gilgit Airport to Karimabad', location: 'Main Courtyard', availabilityHours: '06:00 – 20:00', requiresActiveStay: false },
+      { name: 'Attabad Lake & Passu Cones Jeep Safari', category: SERVICE_CATEGORY.ACTIVITY, price: 18500, unit: 'full-day private jeep', subtitle: 'Private 4x4 journey with local guide to Attabad Lake, Hussaini Bridge, and Passu', location: 'Concierge Desk', availabilityHours: '08:30 – 17:30', requiresActiveStay: false },
     ],
   },
   {
@@ -1027,7 +975,6 @@ const HOTELS_CATALOG = [
       'high-speed-wifi',
       'valet-parking',
     ],
-    imageKeys: ['room_villa', 'northern_valley', 'room_timber', 'fine_dining'],
     seo: {
       title: 'LuxuryStay Sapphire Peaks Skardu — Lakeside Mountain Hotel',
       description:
@@ -1036,7 +983,6 @@ const HOTELS_CATALOG = [
     settings: {
       bookingPrefix: 'SKD',
       invoicePrefix: 'INV-SKD',
-      loyaltyPointsPerDollar: 1,
       pricingPolicy: {
         standardTax: {
           enabled: true,
@@ -1093,7 +1039,6 @@ const HOTELS_CATALOG = [
         isFeatured: false,
         displayOrder: 1,
         amenities: ['high-speed-wifi', 'in-suite-dining', 'concierge-desk'],
-        imageKeys: ['room_classic', 'room_timber'],
       },
       {
         name: 'Kachura Lakeside Deluxe',
@@ -1109,7 +1054,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 2,
         amenities: ['fireplace', 'private-terrace', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_deluxe', 'room_villa'],
       },
       {
         name: 'Shigar Family Stone Lodge',
@@ -1125,7 +1069,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 3,
         amenities: ['fireplace', 'private-terrace', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_villa', 'room_courtyard'],
       },
       {
         name: 'Deosai Crest Residence',
@@ -1141,7 +1084,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 4,
         amenities: ['fireplace', 'private-terrace', 'marble-bath', 'airport-transfer', 'high-speed-wifi'],
-        imageKeys: ['room_presidential', 'northern_valley'],
       },
     ],
     rooms: [
@@ -1154,12 +1096,12 @@ const HOTELS_CATALOG = [
       { roomNumber: '401', floor: 4, rtIdx: 3 },
     ],
     services: [
-      { name: 'Grilled Indus Trout & Balti Platter', category: SERVICE_CATEGORY.RESTAURANT, price: 4200, unit: 'per guest', subtitle: 'Freshly caught rainbow trout with herb butter and local flatbread', location: 'Lakeside Dining Hall', availabilityHours: '18:30 – 22:30', imageKey: 'fine_dining' },
-      { name: 'Early Expedition Breakfast Box', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2100, unit: 'per guest', subtitle: 'Packed warm breakfast with boiled eggs, parathas, dates, and thermos kahwa', location: 'Front Desk / Room', availabilityHours: '05:30 – 10:00', imageKey: 'room_villa' },
-      { name: 'Alpine Field Laundry Service', category: SERVICE_CATEGORY.LAUNDRY, price: 1400, unit: 'per bag', subtitle: 'Next-morning clean laundry for expedition and casual wear', location: 'Housekeeping', availabilityHours: '08:00 – 19:00', imageKey: 'room_classic' },
-      { name: 'Warm Apricot Oil Recovery Massage', category: SERVICE_CATEGORY.SPA, price: 7800, unit: '60-minute session', subtitle: 'Soothing post-hike massage using cold-pressed Baltistan apricot kernel oil', location: 'Wellness Cabin', availabilityHours: '11:00 – 20:00', imageKey: 'thermal_spa' },
-      { name: 'Skardu Airport Shuttle (KDU)', category: SERVICE_CATEGORY.TRANSPORT, price: 4500, unit: 'one-way 4x4', subtitle: '25-minute scenic transfer from Skardu International Airport', location: 'Lobby Porch', availabilityHours: '06:00 – 19:00', imageKey: 'room_villa', requiresActiveStay: false },
-      { name: 'Deosai Plains & Sheosar Lake Day Tour', category: SERVICE_CATEGORY.ACTIVITY, price: 21000, unit: 'private 4x4', subtitle: 'Full-day seasonal excursion across Deosai National Park with picnic lunch', location: 'Concierge Desk', availabilityHours: '07:30 – 17:30', imageKey: 'northern_valley', requiresActiveStay: false },
+      { name: 'Grilled Indus Trout & Balti Platter', category: SERVICE_CATEGORY.RESTAURANT, price: 4200, unit: 'per guest', subtitle: 'Freshly caught rainbow trout with herb butter and local flatbread', location: 'Lakeside Dining Hall', availabilityHours: '18:30 – 22:30' },
+      { name: 'Early Expedition Breakfast Box', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 2100, unit: 'per guest', subtitle: 'Packed warm breakfast with boiled eggs, parathas, dates, and thermos kahwa', location: 'Front Desk / Room', availabilityHours: '05:30 – 10:00' },
+      { name: 'Alpine Field Laundry Service', category: SERVICE_CATEGORY.LAUNDRY, price: 1400, unit: 'per bag', subtitle: 'Next-morning clean laundry for expedition and casual wear', location: 'Housekeeping', availabilityHours: '08:00 – 19:00' },
+      { name: 'Warm Apricot Oil Recovery Massage', category: SERVICE_CATEGORY.SPA, price: 7800, unit: '60-minute session', subtitle: 'Soothing post-hike massage using cold-pressed Baltistan apricot kernel oil', location: 'Wellness Cabin', availabilityHours: '11:00 – 20:00' },
+      { name: 'Skardu Airport Shuttle (KDU)', category: SERVICE_CATEGORY.TRANSPORT, price: 4500, unit: 'one-way 4x4', subtitle: '25-minute scenic transfer from Skardu International Airport', location: 'Lobby Porch', availabilityHours: '06:00 – 19:00', requiresActiveStay: false },
+      { name: 'Deosai Plains & Sheosar Lake Day Tour', category: SERVICE_CATEGORY.ACTIVITY, price: 21000, unit: 'private 4x4', subtitle: 'Full-day seasonal excursion across Deosai National Park with picnic lunch', location: 'Concierge Desk', availabilityHours: '07:30 – 17:30', requiresActiveStay: false },
     ],
   },
   {
@@ -1211,7 +1153,6 @@ const HOTELS_CATALOG = [
       'high-speed-wifi',
       'valet-parking',
     ],
-    imageKeys: ['peshawar_serai', 'lobby_salon', 'fine_dining', 'room_courtyard'],
     seo: {
       title: 'LuxuryStay Khyber Imperial Peshawar — Boutique Heritage Hotel',
       description:
@@ -1220,7 +1161,6 @@ const HOTELS_CATALOG = [
     settings: {
       bookingPrefix: 'PEW',
       invoicePrefix: 'INV-PEW',
-      loyaltyPointsPerDollar: 1,
       pricingPolicy: {
         standardTax: {
           enabled: true,
@@ -1277,7 +1217,6 @@ const HOTELS_CATALOG = [
         isFeatured: false,
         displayOrder: 1,
         amenities: ['high-speed-wifi', 'in-suite-dining', 'concierge-desk'],
-        imageKeys: ['room_classic', 'peshawar_serai'],
       },
       {
         name: 'Serai Courtyard Deluxe',
@@ -1293,7 +1232,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 2,
         amenities: ['private-terrace', 'high-speed-wifi', 'in-suite-dining'],
-        imageKeys: ['room_deluxe', 'room_courtyard'],
       },
       {
         name: 'Qissa Khwani Executive Suite',
@@ -1309,7 +1247,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 3,
         amenities: ['private-terrace', 'marble-bath', 'airport-transfer', 'high-speed-wifi'],
-        imageKeys: ['room_courtyard', 'lobby_salon'],
       },
       {
         name: 'Khyber Grand Hujra Suite',
@@ -1325,7 +1262,6 @@ const HOTELS_CATALOG = [
         isFeatured: true,
         displayOrder: 4,
         amenities: ['private-terrace', 'marble-bath', 'butler-service', 'airport-transfer', 'high-speed-wifi'],
-        imageKeys: ['room_presidential', 'peshawar_serai'],
       },
     ],
     rooms: [
@@ -1338,12 +1274,12 @@ const HOTELS_CATALOG = [
       { roomNumber: '401', floor: 4, rtIdx: 3 },
     ],
     services: [
-      { name: 'Namak Mandi Dum Pukht & Kabab Feast', category: SERVICE_CATEGORY.DINING, price: 4400, unit: 'per guest', subtitle: 'Slow-braised lamb dum pukht, chapli kababs, and cardamom green qahwa', location: 'The Hujra Veranda', availabilityHours: '19:00 – 23:00', imageKey: 'fine_dining' },
-      { name: 'Peshawari Qahwa & Dry Fruit Tray', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 1800, unit: 'for two', subtitle: 'Freshly brewed saffron green tea with roasted pine nuts and almonds', location: 'In-Room Service', availabilityHours: 'Open 24 Hours', imageKey: 'lobby_salon' },
-      { name: 'Express Valet Pressing & Laundry', category: SERVICE_CATEGORY.LAUNDRY, price: 1400, unit: 'per order', subtitle: 'Same-day laundry and pressing for shalwar kameez and business suits', location: 'Valet Desk', availabilityHours: '07:00 – 21:00', imageKey: 'room_classic' },
-      { name: 'Relaxing Botanical Back & Shoulder Therapy', category: SERVICE_CATEGORY.SPA, price: 7200, unit: '45-minute session', subtitle: 'Restorative massage session in private wellness suite', location: 'Serai Wellness Studio', availabilityHours: '10:00 – 20:00', imageKey: 'thermal_spa' },
-      { name: 'Bacha Khan Airport Pickup (PEW)', category: SERVICE_CATEGORY.TRANSPORT, price: 3800, unit: 'one-way sedan', subtitle: 'Private chauffeur pickup from Bacha Khan International Airport', location: 'Main Gate', availabilityHours: 'Open 24 Hours', imageKey: 'peshawar_serai', requiresActiveStay: false },
-      { name: 'Qissa Khwani Bazaar & Peshawar Museum Walk', category: SERVICE_CATEGORY.ACTIVITY, price: 7500, unit: 'per group', subtitle: 'Guided cultural heritage tour of Sethi House and Peshawar Museum', location: 'Concierge Desk', availabilityHours: '09:30 – 16:30', imageKey: 'peshawar_serai', requiresActiveStay: false },
+      { name: 'Namak Mandi Dum Pukht & Kabab Feast', category: SERVICE_CATEGORY.DINING, price: 4400, unit: 'per guest', subtitle: 'Slow-braised lamb dum pukht, chapli kababs, and cardamom green qahwa', location: 'The Hujra Veranda', availabilityHours: '19:00 – 23:00' },
+      { name: 'Peshawari Qahwa & Dry Fruit Tray', category: SERVICE_CATEGORY.ROOM_SERVICE, price: 1800, unit: 'for two', subtitle: 'Freshly brewed saffron green tea with roasted pine nuts and almonds', location: 'In-Room Service', availabilityHours: 'Open 24 Hours' },
+      { name: 'Express Valet Pressing & Laundry', category: SERVICE_CATEGORY.LAUNDRY, price: 1400, unit: 'per order', subtitle: 'Same-day laundry and pressing for shalwar kameez and business suits', location: 'Valet Desk', availabilityHours: '07:00 – 21:00' },
+      { name: 'Relaxing Botanical Back & Shoulder Therapy', category: SERVICE_CATEGORY.SPA, price: 7200, unit: '45-minute session', subtitle: 'Restorative massage session in private wellness suite', location: 'Serai Wellness Studio', availabilityHours: '10:00 – 20:00' },
+      { name: 'Bacha Khan Airport Pickup (PEW)', category: SERVICE_CATEGORY.TRANSPORT, price: 3800, unit: 'one-way sedan', subtitle: 'Private chauffeur pickup from Bacha Khan International Airport', location: 'Main Gate', availabilityHours: 'Open 24 Hours', requiresActiveStay: false },
+      { name: 'Qissa Khwani Bazaar & Peshawar Museum Walk', category: SERVICE_CATEGORY.ACTIVITY, price: 7500, unit: 'per group', subtitle: 'Guided cultural heritage tour of Sethi House and Peshawar Museum', location: 'Concierge Desk', availabilityHours: '09:30 – 16:30', requiresActiveStay: false },
     ],
   },
 ];
@@ -1408,7 +1344,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '42301-1000201-2',
     address: { street: 'House 14, Khayaban-e-Saher, DHA Phase 6', city: 'Karachi', country: 'Pakistan', postalCode: '75500' },
-    loyaltyPoints: 4850,
     preferences: { roomType: 'Executive Suite', floorLevel: 'High Floor', smokingRoom: false, specialRequests: 'Sea-facing balcony preferred' },
     hotelCodes: ['KHI', 'ISB'],
   },
@@ -1424,7 +1359,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '35202-1000202-3',
     address: { street: '28-B, Gulberg III', city: 'Lahore', country: 'Pakistan', postalCode: '54660' },
-    loyaltyPoints: 6200,
     preferences: { roomType: 'Deluxe Room', floorLevel: 'Adjoining Rooms', smokingRoom: false, specialRequests: 'Family travel with two children' },
     hotelCodes: ['LHE', 'MRE'],
   },
@@ -1440,7 +1374,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '61101-1000203-4',
     address: { street: 'Street 9, Sector F-7/2', city: 'Islamabad', country: 'Pakistan', postalCode: '44000' },
-    loyaltyPoints: 3400,
     preferences: { roomType: 'Terrace Suite', floorLevel: 'Quiet Wing', smokingRoom: false, specialRequests: 'Herbal tea setup' },
     hotelCodes: ['ISB', 'HNZ'],
   },
@@ -1456,7 +1389,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '35201-1000204-5',
     address: { street: '11-C, Model Town', city: 'Lahore', country: 'Pakistan', postalCode: '54700' },
-    loyaltyPoints: 2150,
     preferences: { roomType: 'Classic Room', floorLevel: 'Lower Floor', smokingRoom: false, specialRequests: 'Early check-in when available' },
     hotelCodes: ['KHI', 'LHE'],
   },
@@ -1472,7 +1404,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '42101-1000205-6',
     address: { street: '45-A, Clifton Block 5', city: 'Karachi', country: 'Pakistan', postalCode: '75600' },
-    loyaltyPoints: 5100,
     preferences: { roomType: 'Presidential Suite', floorLevel: 'Top Floor', smokingRoom: false, specialRequests: 'Feather-free pillows' },
     hotelCodes: ['KHI', 'HNZ'],
   },
@@ -1488,7 +1419,6 @@ const DEMO_GUESTS = [
     idType: 'passport',
     idNumber: 'PK-DM901420',
     address: { street: 'House 22, Street 18, Sector E-7', city: 'Islamabad', country: 'Pakistan', postalCode: '44000' },
-    loyaltyPoints: 1850,
     preferences: { roomType: 'Executive Suite', floorLevel: 'High Floor', smokingRoom: false, specialRequests: 'Desk lamp and late checkout' },
     hotelCodes: ['ISB', 'PEW'],
   },
@@ -1504,7 +1434,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '13101-1000207-8',
     address: { street: '8 Circular Road, Cantonment', city: 'Peshawar', country: 'Pakistan', postalCode: '25000' },
-    loyaltyPoints: 2900,
     preferences: { roomType: 'Deluxe Room', floorLevel: 'Mid Floor', smokingRoom: false, specialRequests: 'Extra warm blankets' },
     hotelCodes: ['MRE', 'PEW'],
   },
@@ -1520,7 +1449,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '42201-1000208-9',
     address: { street: 'Plot 7, Bath Island', city: 'Karachi', country: 'Pakistan', postalCode: '75530' },
-    loyaltyPoints: 1400,
     preferences: { roomType: 'Classic Room', floorLevel: 'Any', smokingRoom: false, specialRequests: 'Airport shuttle' },
     hotelCodes: ['KHI', 'SKD'],
   },
@@ -1536,7 +1464,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '36302-1000209-0',
     address: { street: '19-A, Cavalry Ground', city: 'Lahore', country: 'Pakistan', postalCode: '54810' },
-    loyaltyPoints: 4100,
     preferences: { roomType: 'Executive Suite', floorLevel: 'Garden Wing', smokingRoom: false, specialRequests: 'Quiet corner room' },
     hotelCodes: ['LHE', 'SKD'],
   },
@@ -1552,7 +1479,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '61101-1000210-1',
     address: { street: 'House 5, Chaklala Scheme III', city: 'Rawalpindi', country: 'Pakistan', postalCode: '46200' },
-    loyaltyPoints: 950,
     preferences: { roomType: 'Deluxe Room', floorLevel: 'Upper Floor', smokingRoom: false, specialRequests: 'Morning newspaper' },
     hotelCodes: ['MRE', 'ISB'],
   },
@@ -1568,7 +1494,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '71101-1000211-2',
     address: { street: '23 Jutial Link Road', city: 'Gilgit', country: 'Pakistan', postalCode: '15100' },
-    loyaltyPoints: 3750,
     preferences: { roomType: 'Mountain Terrace', floorLevel: 'Peak View', smokingRoom: false, specialRequests: 'Early sunrise tea' },
     hotelCodes: ['HNZ', 'SKD'],
   },
@@ -1584,7 +1509,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '17301-1000212-3',
     address: { street: '34 Jamrud Road, Hayatabad Phase 2', city: 'Peshawar', country: 'Pakistan', postalCode: '25100' },
-    loyaltyPoints: 1600,
     preferences: { roomType: 'Deluxe Room', floorLevel: 'Courtyard View', smokingRoom: false, specialRequests: 'Extra bath towels' },
     hotelCodes: ['PEW', 'ISB'],
   },
@@ -1600,7 +1524,6 @@ const DEMO_GUESTS = [
     idType: 'nationalId',
     idNumber: '35202-1000213-4',
     address: { street: '92-D, DHA Phase 5', city: 'Lahore', country: 'Pakistan', postalCode: '54792' },
-    loyaltyPoints: 2600,
     preferences: { roomType: 'Classic Room', floorLevel: 'Mid Floor', smokingRoom: false, specialRequests: 'Vegan breakfast option' },
     hotelCodes: ['LHE', 'HNZ'],
   },
@@ -1616,13 +1539,12 @@ const DEMO_GUESTS = [
     idType: 'passport',
     idNumber: 'PK-KL552910',
     address: { street: 'House 3, PECHS Block 6', city: 'Karachi', country: 'Pakistan', postalCode: '75400' },
-    loyaltyPoints: 5300,
     preferences: { roomType: 'Presidential Suite', floorLevel: 'Top Floor', smokingRoom: false, specialRequests: 'Airport VIP transfer' },
     hotelCodes: ['KHI', 'SKD', 'PEW'],
   },
 ];
 
-const buildPakistanGlobalSiteConfig = (imgUrl) => ({
+const buildPakistanGlobalSiteConfig = () => ({
   brand: {
     name: 'LuxuryStay',
     subtitle: 'Pakistan Collection',
@@ -1678,7 +1600,7 @@ const buildPakistanGlobalSiteConfig = (imgUrl) => ({
     defaultTitle: 'LuxuryStay — Hotels & Mountain Retreats Across Pakistan',
     defaultDescription:
       'Discover LuxuryStay hotels in Karachi, Lahore, Islamabad, Murree, Hunza, Skardu, and Peshawar with live PKR rates and direct booking.',
-    ogImage: imgUrl('hero_courtyard'),
+    ogImage: '',
     pages: {
       home: {
         title: 'LuxuryStay — Hotels & Resorts Across Pakistan',
@@ -1752,8 +1674,6 @@ const buildPakistanGlobalSiteConfig = (imgUrl) => ({
       subtitle: '',
       description:
         'From seafront suites in Karachi and heritage courtyards in Lahore to mountain lodges in Hunza and Skardu, enjoy calm rooms and direct PKR booking.',
-      image: imgUrl('hero_courtyard'),
-      imageAlt: 'LuxuryStay illuminated hotel courtyard and pool at dusk',
       ctaLabel: 'Explore Pakistan Hotels',
       ctaTo: '/hotels',
     },
@@ -1784,9 +1704,6 @@ const buildPakistanGlobalSiteConfig = (imgUrl) => ({
         'We believe every journey across Pakistan deserves peaceful spaces, honest regional cooking, and caring local teams.',
       body:
         'Every LuxuryStay property reflects its region—from Clifton sea breezes and Lahore sandstone arches to Murree cedar forests and Karimabad granite terraces.',
-      image: imgUrl('lobby_salon'),
-      imageAlt: 'Warm wood-panelled guest reading lounge inside LuxuryStay',
-      imageCaption: 'The Reading & Qahwa Lounge — Quiet seating, warm timber lighting, and local hospitality.',
       ctaLabel: 'Browse All Hotels',
       ctaTo: '/hotels',
       secondaryCtaLabel: 'Book a Room',
@@ -1847,22 +1764,19 @@ const buildPakistanGlobalSiteConfig = (imgUrl) => ({
       title: 'Book Direct in PKR with Flexible Check-In & Instant Confirmation',
       description:
         'Reserve directly on LuxuryStay for transparent PKR tax breakdowns, instant room confirmation, and 24-hour Pakistan concierge support.',
-      image: imgUrl('karachi_coast'),
-      imageAlt: 'Sunlit coastal terrace overlooking the Arabian Sea',
       badgeText: 'Direct PKR Guarantee',
       ctaLabel: 'Reserve Your Stay',
       ctaTo: '/booking',
     },
     {
       id: 'testimonials',
-      type: 'testimonials',
+      type: 'guest_reviews',
       anchorId: 'testimonials',
       isVisible: true,
       order: 7,
       eyebrow: 'Guest Stories',
       title: 'Voices from Our Guests Across Pakistan',
-      description: 'Read verified notes from families, executives, and mountain travelers who stayed with us.',
-      maxItems: 3,
+      description: 'Read approved feedback from guests who have stayed with us.',
     },
     {
       id: 'editorial-gallery',
@@ -1885,8 +1799,6 @@ const buildPakistanGlobalSiteConfig = (imgUrl) => ({
       title: 'Need Help Planning Your Trip Across Pakistan?',
       description:
         'Our Islamabad reservations desk is available 24 hours a day to arrange airport transfers, family suites, or northern 4x4 itineraries.',
-      image: imgUrl('islamabad_lobby'),
-      imageAlt: 'Sunlit reception lobby of LuxuryStay Margalla Royale Islamabad',
       address: '18 Margalla Road, Sector F-6/3, Islamabad, Pakistan',
       phone: '+92 51 111 589 879',
       email: 'concierge@luxurystay.pk',
@@ -1899,7 +1811,7 @@ const buildPakistanGlobalSiteConfig = (imgUrl) => ({
   ],
 });
 
-const buildPakistanGlobalContentItems = (imgUrl) => [
+const buildPakistanGlobalContentItems = () => [
   // Experiences (mapped to existing default slugs so seedDefaultCms duplicates are cleanly replaced/updated)
   {
     scope: CMS_SCOPE.GLOBAL,
@@ -1910,7 +1822,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Wellness & Calm',
     subtitle: 'Botanical steam suites and warm mineral pools',
     description: 'Restore your energy after long flights or mountain treks with cedar saunas, mineral plunge pools, and apricot-oil massage.',
-    primaryImage: { url: imgUrl('thermal_spa'), alt: 'Tranquil stone thermal spa pool', caption: 'Wellness Wing', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { amenityFilter: 'thermal-spa', hotelSlug: 'luxurystay-margalla-royale-islamabad', ctaLabel: 'Explore Spa Hotels' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -1926,7 +1838,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Pakistani Kitchens',
     subtitle: 'Lahori tawa, Sindhi seafood, and Peshawari dum pukht',
     description: 'Savor freshly prepared regional feasts sourced from local farms, Indus rivers, and coastal fisheries across every property.',
-    primaryImage: { url: imgUrl('fine_dining'), alt: 'Candlelit dining table', caption: 'Evening Dining Room', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { amenityFilter: 'michelin-dining', hotelSlug: 'luxurystay-mughal-grand-lahore', ctaLabel: 'Explore Dining' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -1942,7 +1854,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Karachi Coast',
     subtitle: 'Private coastal excursions from Clifton',
     description: 'Set out from Karachi’s Clifton coastline on golden-hour harbour sails arranged directly by our seafront concierge team.',
-    primaryImage: { url: imgUrl('karachi_coast'), alt: 'Coastal infinity terrace overlooking the sea', caption: 'Azure Crown Karachi', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { amenityFilter: 'infinity-pool', hotelSlug: 'luxurystay-azure-crown-karachi', ctaLabel: 'Visit Karachi' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -1958,7 +1870,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Hunza & Skardu',
     subtitle: 'Lantern-lit apricot terraces under high mountain skies',
     description: 'Spend crisp evenings beneath clear Gilgit-Baltistan skies and embark on private 4x4 journeys to Attabad Lake and Deosai.',
-    primaryImage: { url: imgUrl('northern_valley'), alt: 'Mountain stone sanctuary at twilight', caption: 'Karakoram Twilight', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { amenityFilter: 'fireplace', hotelSlug: 'luxurystay-karakoram-heights-hunza', ctaLabel: 'Visit Hunza' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -1976,7 +1888,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Dining',
     subtitle: 'Nashta breakfasts, courtyard lunches & evening grills',
     description: 'Each hotel serves freshly baked naan, seasonal Pakistani dishes, and international favorites from early morning until late evening.',
-    primaryImage: { url: imgUrl('fine_dining'), alt: 'LuxuryStay dining room', caption: 'Main Dining Room', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { category: 'dining', hours: '06:30 – 23:30', location: 'Courtyard & Terrace' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -1992,7 +1904,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Spa & Wellness',
     subtitle: 'Mineral plunge pools, saunas & massage therapy',
     description: 'Unwind in calm treatment rooms offering Himalayan salt, cedarwood, and cold-pressed apricot oil therapies.',
-    primaryImage: { url: imgUrl('thermal_spa'), alt: 'Indoor stone spa pool', caption: 'Wellness Sanctuary', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { category: 'spa', hours: '09:00 – 21:00', location: 'Wellness Wing' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -2008,7 +1920,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Fitness & Reading',
     subtitle: '24-hour gyms & sunlit guest salons',
     description: 'Modern cardio and strength equipment alongside tranquil wood-panelled reading rooms for work or relaxation.',
-    primaryImage: { url: imgUrl('lobby_salon'), alt: 'Warm wood-panelled reading lounge', caption: 'Guest Lounge', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { category: 'gym', hours: 'Open 24 Hours', location: 'Garden Level' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -2024,7 +1936,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Leisure',
     subtitle: 'Temperature-controlled pools & shaded cabanas',
     description: 'Swim year-round in serene courtyard pools with fresh juice service and attentive poolside staff.',
-    primaryImage: { url: imgUrl('karachi_resort'), alt: 'Illuminated hotel pool and loungers', caption: 'Poolside Terrace', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { category: 'pool', hours: '07:00 – 21:00', location: 'Main Courtyard' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -2042,7 +1954,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: '25% Savings · 4+ Nights',
     subtitle: 'Complimentary fourth night in Hunza, Skardu, or Murree',
     description: 'Take unhurried time in Pakistan’s northern valleys with your fourth consecutive night included at no extra room charge.',
-    primaryImage: { url: imgUrl('northern_valley'), alt: 'Mountain stone sanctuary villas', caption: 'Northern Retreat Offer', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: {
       code: 'KARAKORAM4',
       badgeLabel: '25% Savings · 4+ Nights',
@@ -2069,7 +1981,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: '15% Savings · Spa Included',
     subtitle: '15% off suites in Islamabad & Lahore with spa credit',
     description: 'Combine preferred suite rates with a relaxing 60-minute massage session and full wellness wing access.',
-    primaryImage: { url: imgUrl('thermal_spa'), alt: 'Thermal spa pool', caption: 'Wellness Offer', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: {
       code: 'WELLNESS15',
       badgeLabel: '15% Savings · Spa Included',
@@ -2096,7 +2008,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: '20% Savings · Suites',
     subtitle: '20% off signature suites with airport pickup',
     description: 'Arrive smoothly in Karachi, Lahore, or Islamabad with complimentary airport chauffeur service and suite privileges.',
-    primaryImage: { url: imgUrl('room_presidential'), alt: 'Presidential suite bedroom', caption: 'Suite Offer', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: {
       code: 'SUITEPK20',
       badgeLabel: '20% Savings · Suites',
@@ -2115,59 +2027,6 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     displayOrder: 2,
   },
 
-  // Testimonials
-  {
-    scope: CMS_SCOPE.GLOBAL,
-    hotelId: null,
-    type: CMS_CONTENT_TYPE.TESTIMONIAL,
-    title: 'Warmest hospitality in Islamabad',
-    slug: 'testimonial-geneva-claire',
-    eyebrow: 'Margalla Royale · Islamabad',
-    subtitle: 'Stayed in a Margalla Terrace Suite',
-    description:
-      'From the airport pickup to morning chai facing the Margalla Hills, the team made our business trip completely effortless.',
-    primaryImage: null,
-    metadata: { authorName: 'Ayesha Z.', authorOrigin: 'Karachi, Pakistan', rating: 5, stayDateLabel: 'Recent Stay', hotelSlug: 'luxurystay-margalla-royale-islamabad' },
-    status: CMS_STATUS.PUBLISHED,
-    isVisible: true,
-    isFeatured: true,
-    displayOrder: 0,
-  },
-  {
-    scope: CMS_SCOPE.GLOBAL,
-    hotelId: null,
-    type: CMS_CONTENT_TYPE.TESTIMONIAL,
-    title: 'A peaceful courtyard in the heart of Lahore',
-    slug: 'testimonial-kyoto-kenji',
-    eyebrow: 'Mughal Grand · Lahore',
-    subtitle: 'Stayed in a Chinar Deluxe Veranda',
-    description:
-      'The marble fountain courtyard felt like a quiet oasis right on The Mall. Our family loved the Sunday halwa puri breakfast.',
-    primaryImage: null,
-    metadata: { authorName: 'Bilal C.', authorOrigin: 'Lahore, Pakistan', rating: 5, stayDateLabel: 'Family Stay', hotelSlug: 'luxurystay-mughal-grand-lahore' },
-    status: CMS_STATUS.PUBLISHED,
-    isVisible: true,
-    isFeatured: true,
-    displayOrder: 1,
-  },
-  {
-    scope: CMS_SCOPE.GLOBAL,
-    hotelId: null,
-    type: CMS_CONTENT_TYPE.TESTIMONIAL,
-    title: 'Waking up to Rakaposhi from our terrace',
-    slug: 'testimonial-ravello-marco',
-    eyebrow: 'Karakoram Heights · Hunza',
-    subtitle: 'Stayed in a Baltit Heritage Suite',
-    description:
-      'Spotless rooms, wood stove warmth at night, and breathtaking morning views of Rakaposhi Peak. The Attabad jeep trip was unforgettable.',
-    primaryImage: null,
-    metadata: { authorName: 'Amna Q.', authorOrigin: 'Gilgit, Pakistan', rating: 5, stayDateLabel: 'Mountain Stay', hotelSlug: 'luxurystay-karakoram-heights-hunza' },
-    status: CMS_STATUS.PUBLISHED,
-    isVisible: true,
-    isFeatured: true,
-    displayOrder: 2,
-  },
-
   // Editorial / Photo Showcase Plates
   {
     scope: CMS_SCOPE.GLOBAL,
@@ -2178,7 +2037,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Karachi · Azure Crown',
     subtitle: 'Karachi · Azure Crown',
     description: 'Warm lanterns and sunlit colonnades overlooking the swimming courtyard in Clifton, Karachi.',
-    primaryImage: { url: imgUrl('hero_courtyard'), alt: 'Evening hotel courtyard and pool', caption: 'Karachi courtyard', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { location: 'Karachi · Azure Crown', variant: 'lead', hotelSlug: 'luxurystay-azure-crown-karachi' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -2194,7 +2053,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Lahore · Mughal Grand',
     subtitle: 'Lahore · Mughal Grand',
     description: 'Carved stone arches and quiet garden seating moments from Bagh-e-Jinnah.',
-    primaryImage: { url: imgUrl('lahore_heritage'), alt: 'Lahore stone arch courtyard', caption: 'Lahore courtyard', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { location: 'Lahore · Mughal Grand', variant: 'standard', hotelSlug: 'luxurystay-mughal-grand-lahore' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -2210,7 +2069,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Peshawar · Khyber Imperial',
     subtitle: 'Peshawar · Khyber Imperial',
     description: 'Shaded limestone walkways and traditional qahwa tables in leafy Peshawar.',
-    primaryImage: { url: imgUrl('peshawar_serai'), alt: 'Peshawar limestone courtyard', caption: 'Peshawar courtyard', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { location: 'Peshawar · Khyber Imperial', variant: 'standard', hotelSlug: 'luxurystay-khyber-imperial-peshawar' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -2226,7 +2085,7 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
     eyebrow: 'Hunza & Skardu · Gilgit-Baltistan',
     subtitle: 'Hunza & Skardu · Gilgit-Baltistan',
     description: 'Golden twilight across granite mountain walls and tranquil water reflections.',
-    primaryImage: { url: imgUrl('northern_valley'), alt: 'Mountain stone sanctuary at twilight', caption: 'Karakoram twilight', isPrimary: true, order: 0 },
+    primaryImage: null,
     metadata: { location: 'Hunza · Karakoram Heights', variant: 'wide', hotelSlug: 'luxurystay-karakoram-heights-hunza' },
     status: CMS_STATUS.PUBLISHED,
     isVisible: true,
@@ -2237,7 +2096,6 @@ const buildPakistanGlobalContentItems = (imgUrl) => [
 
 module.exports = {
   DEMO_PASSWORD,
-  IMAGE_CATALOG,
   HOTELS_CATALOG,
   DEMO_USERS,
   DEMO_GUESTS,

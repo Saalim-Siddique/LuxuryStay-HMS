@@ -40,38 +40,48 @@ export const formatFullAddress = (hotel) => {
   return [street, [postalCode, city].filter(Boolean).join(' '), country].filter(Boolean).join(', ');
 };
 
-export const FALLBACK_HOTEL_IMAGE = '/images/public/hotel-geneva-meridian.jpg';
-export const FALLBACK_ROOM_IMAGE = '/images/public/room-classic-garden.jpg';
+export const getImageUrl = (image) => {
+  const value = typeof image === 'string' ? image : image?.url;
+  const url = typeof value === 'string' ? value.trim() : '';
+  if (!/^https:\/\/res\.cloudinary\.com\/[a-z0-9_-]+\/image\/upload\//i.test(url)) return '';
+  if (/\/(?:demo-pk|demo-seed)(?:\/|$)/i.test(url)) return '';
+  if (image?.provider && image.provider !== 'cloudinary') return '';
+  return url;
+};
 
-export const applyImageFallback = (fallbackUrl) => (event) => {
-  const img = event.currentTarget;
-  if (img.dataset.fallbackApplied) return;
-  img.dataset.fallbackApplied = '1';
-  img.src = fallbackUrl;
+const normalizeMediaGroup = (items, name) =>
+  (Array.isArray(items) ? items : [])
+    .map((image, idx) => {
+      const url = getImageUrl(image);
+      if (!url) return null;
+      if (typeof image === 'string') {
+        return { url, caption: name || `View ${idx + 1}`, alt: name || '' };
+      }
+      return {
+        ...image,
+        url,
+        caption: image.caption || image.alt || name || `View ${idx + 1}`,
+        alt: image.alt || name || '',
+        isPrimary: Boolean(image.isPrimary),
+        order: Number(image.order ?? idx),
+      };
+    })
+    .filter(Boolean);
+
+const firstAvailableMediaGroup = (groups, name) => {
+  for (const group of groups) {
+    const normalized = normalizeMediaGroup(group, name);
+    if (normalized.length > 0) return normalized;
+  }
+  return [];
 };
 
 export const normalizePublicRoomType = (rt) => {
   if (!rt) return null;
   const id = String(rt.id || rt._id || '');
-  const rawMedia =
-    Array.isArray(rt.media) && rt.media.length > 0
-      ? rt.media
-      : Array.isArray(rt.images) && rt.images.length > 0
-      ? rt.images
-      : rt.coverImage
-      ? [rt.coverImage]
-      : [FALLBACK_ROOM_IMAGE];
-
-  const normalizedImages = rawMedia.map((img, idx) =>
-    typeof img === 'string'
-      ? { url: img, caption: rt.name || `Room View ${idx + 1}`, alt: rt.name || '' }
-      : {
-          url: img.url || FALLBACK_ROOM_IMAGE,
-          caption: img.caption || img.alt || rt.name || `Room View ${idx + 1}`,
-          alt: img.alt || rt.name || '',
-          isPrimary: Boolean(img.isPrimary),
-          order: Number(img.order ?? idx),
-        }
+  const normalizedImages = firstAvailableMediaGroup(
+    [rt.media, rt.images, rt.coverImage ? [rt.coverImage] : []],
+    rt.name
   );
 
   const primary = normalizedImages.find((m) => m.isPrimary) || normalizedImages[0];
@@ -84,7 +94,7 @@ export const normalizePublicRoomType = (rt) => {
     category: rt.category || 'Suite & Room',
     tagline: rt.tagline || rt.description || '',
     view: rt.view || rt.bedConfiguration || 'Hotel View',
-    coverImage: rt.coverImage || primary?.url || FALLBACK_ROOM_IMAGE,
+    coverImage: getImageUrl(rt.coverImage) || primary?.url || '',
     images: normalizedImages,
     amenities: Array.isArray(rt.amenities) ? rt.amenities : [],
   };
@@ -98,29 +108,13 @@ export const normalizePublicHotel = (hotel, roomTypes = [], reviewSummary = null
     .map(normalizePublicRoomType)
     .sort((a, b) => Number(a.displayOrder || 0) - Number(b.displayOrder || 0) || Number(a.basePrice || 0) - Number(b.basePrice || 0));
 
-  const rawMedia =
-    Array.isArray(hotel.media) && hotel.media.length > 0
-      ? hotel.media
-      : Array.isArray(hotel.images) && hotel.images.length > 0
-      ? hotel.images
-      : hotel.coverImage
-      ? [hotel.coverImage]
-      : [FALLBACK_HOTEL_IMAGE];
-
-  const normalizedImages = rawMedia.map((img, idx) =>
-    typeof img === 'string'
-      ? { url: img, caption: hotel.name || `Hotel View ${idx + 1}`, alt: hotel.name || '' }
-      : {
-          url: img.url || FALLBACK_HOTEL_IMAGE,
-          caption: img.caption || img.alt || hotel.name || `Hotel View ${idx + 1}`,
-          alt: img.alt || hotel.name || '',
-          isPrimary: Boolean(img.isPrimary),
-          order: Number(img.order ?? idx),
-        }
+  const normalizedImages = firstAvailableMediaGroup(
+    [hotel.media, hotel.images, hotel.coverImage ? [hotel.coverImage] : []],
+    hotel.name
   );
 
   const primary = normalizedImages.find((m) => m.isPrimary) || normalizedImages[0];
-  const coverImage = hotel.coverImage || primary?.url || FALLBACK_HOTEL_IMAGE;
+  const coverImage = getImageUrl(hotel.coverImage) || primary?.url || '';
 
   return {
     ...hotel,
@@ -144,9 +138,11 @@ export const normalizePublicHotel = (hotel, roomTypes = [], reviewSummary = null
 
 export const getRoomPrimaryImage = (room) => {
   const first = room?.images?.[0];
-  if (!first) return { url: FALLBACK_ROOM_IMAGE, caption: room?.name || 'Suite' };
-  if (typeof first === 'string') return { url: first, caption: room?.name || 'Suite' };
-  return { url: first.url || FALLBACK_ROOM_IMAGE, caption: first.caption || room?.name || 'Suite' };
+  if (!first) return { url: '', caption: room?.name || 'Suite' };
+  if (typeof first === 'string') {
+    return { url: getImageUrl(first), caption: room?.name || 'Suite' };
+  }
+  return { url: getImageUrl(first) || '', caption: first.caption || room?.name || 'Suite' };
 };
 
 export const nightsCount = (checkIn, checkOut) => calcNights(checkIn, checkOut);

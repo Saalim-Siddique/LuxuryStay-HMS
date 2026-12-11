@@ -117,12 +117,60 @@ const updateActive = (explicitActive = null) => async (req, res, next) => {
   }
 };
 
+const uploadMedia = async (req, res, next) => {
+  try {
+    const room = await roomsService.uploadRoomMedia(req.params.id, req.files, req.user);
+    res.locals.auditTargetId = room.id;
+    res.locals.auditHotelId = room.hotelId;
+    res.locals.auditChanges = { after: { media: room.media, coverImage: room.coverImage } };
+    return success(res, { room }, 'Room images uploaded successfully.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const replaceMedia = async (req, res, next) => {
+  try {
+    const room = await roomsService.replaceRoomMedia(
+      req.params.id,
+      req.query.publicId,
+      req.file,
+      req.user
+    );
+    res.locals.auditTargetId = room.id;
+    res.locals.auditHotelId = room.hotelId;
+    res.locals.auditChanges = { after: { media: room.media, coverImage: room.coverImage } };
+    return success(res, { room }, 'Room image replaced successfully.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
+const removeMedia = async (req, res, next) => {
+  try {
+    const room = await roomsService.removeRoomMedia(
+      req.params.id,
+      req.query.publicId,
+      req.user
+    );
+    res.locals.auditTargetId = room.id;
+    res.locals.auditHotelId = room.hotelId;
+    res.locals.auditChanges = { after: { media: room.media, coverImage: room.coverImage } };
+    return success(res, { room }, 'Room image removed successfully.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
 module.exports = {
   create,
   list,
   listAvailable,
   getOne,
   update,
+  uploadMedia,
+  replaceMedia,
+  removeMedia,
   assignRoomType,
   updateStatus,
   updateHousekeepingStatus,

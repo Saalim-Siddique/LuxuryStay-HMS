@@ -365,24 +365,103 @@ export const PortalSettingsView = ({
     const defaultPolicy = mergePolicyDefaults(values.defaultPricingPolicy);
     return (
       <>
-        <Card title="Platform defaults" subtitle="Persisted system-wide defaults across LuxuryStay HMS. New properties inherit these defaults when created.">
+        <Card title="Platform defaults" subtitle={`Persisted global brand & operational defaults across ${values.brandName || 'LuxuryStay Hospitality'}.`}>
           <form className="portal-settings-form portal-settings-form--wide" onSubmit={onSave}>
             <label>
               Brand name
               <input
                 type="text"
                 required
+                minLength={2}
+                maxLength={120}
+                placeholder="Enter brand name"
                 value={values.brandName ?? ''}
                 onChange={(e) => onChange('brandName', e.target.value)}
               />
             </label>
             <label>
-              Support email
+              Brand email address
               <input
                 type="email"
                 required
+                placeholder="Enter brand email"
                 value={values.supportEmail ?? ''}
                 onChange={(e) => onChange('supportEmail', e.target.value)}
+              />
+            </label>
+            <label>
+              Contact phone number
+              <input
+                type="tel"
+                maxLength={30}
+                placeholder="e.g. +92 51 111 589 879"
+                value={values.supportPhone ?? ''}
+                onChange={(e) => onChange('supportPhone', e.target.value)}
+              />
+            </label>
+            <label>
+              Street address
+              <input
+                type="text"
+                maxLength={200}
+                placeholder="Street address & building"
+                value={values.supportAddress?.street ?? ''}
+                onChange={(e) => onChange('supportAddress', {
+                  ...(values.supportAddress || {}),
+                  street: e.target.value,
+                })}
+              />
+            </label>
+            <label>
+              City
+              <input
+                type="text"
+                maxLength={100}
+                placeholder="City"
+                value={values.supportAddress?.city ?? ''}
+                onChange={(e) => onChange('supportAddress', {
+                  ...(values.supportAddress || {}),
+                  city: e.target.value,
+                })}
+              />
+            </label>
+            <label>
+              State / Province
+              <input
+                type="text"
+                maxLength={100}
+                placeholder="State or province"
+                value={values.supportAddress?.state ?? ''}
+                onChange={(e) => onChange('supportAddress', {
+                  ...(values.supportAddress || {}),
+                  state: e.target.value,
+                })}
+              />
+            </label>
+            <label>
+              Postal code
+              <input
+                type="text"
+                maxLength={20}
+                placeholder="Postal code"
+                value={values.supportAddress?.postalCode ?? ''}
+                onChange={(e) => onChange('supportAddress', {
+                  ...(values.supportAddress || {}),
+                  postalCode: e.target.value,
+                })}
+              />
+            </label>
+            <label>
+              Country
+              <input
+                type="text"
+                maxLength={100}
+                placeholder="Country"
+                value={values.supportAddress?.country ?? ''}
+                onChange={(e) => onChange('supportAddress', {
+                  ...(values.supportAddress || {}),
+                  country: e.target.value,
+                })}
               />
             </label>
             <label>
@@ -392,14 +471,6 @@ export const PortalSettingsView = ({
                 maxLength={3}
                 value={values.defaultCurrency ?? 'PKR'}
                 onChange={(e) => onChange('defaultCurrency', e.target.value.toUpperCase())}
-              />
-            </label>
-            <label>
-              Loyalty program name
-              <input
-                type="text"
-                value={values.loyaltyProgramName ?? ''}
-                onChange={(e) => onChange('loyaltyProgramName', e.target.value)}
               />
             </label>
             <label className="portal-toggle">

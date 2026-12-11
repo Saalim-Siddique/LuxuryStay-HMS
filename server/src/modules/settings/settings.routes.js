@@ -20,6 +20,8 @@ const HOTEL_SETTINGS_ROLES = [ROLES.SUPER_ADMIN, ROLES.HOTEL_ADMIN];
 
 const router = Router();
 
+router.get('/public/brand', controller.getPublicBrand);
+
 router.use(verifyToken);
 
 // ── System-wide settings (Super Admin only) ──────────────────────────────────

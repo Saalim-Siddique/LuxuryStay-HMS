@@ -77,11 +77,6 @@ const guestSchema = new mongoose.Schema(
       country: { type: String, trim: true, maxlength: 100, default: '' },
       postalCode: { type: String, trim: true, maxlength: 20, default: '' },
     },
-    loyaltyPoints: {
-      type: Number,
-      min: [0, 'Loyalty points cannot be negative.'],
-      default: 0,
-    },
     preferences: {
       roomType: { type: String, trim: true, maxlength: 80, default: null },
       floorLevel: { type: String, trim: true, maxlength: 40, default: null },
@@ -106,6 +101,12 @@ const guestSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
       default: null,
+    },
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+      index: true,
     },
     lastLogin: {
       type: Date,

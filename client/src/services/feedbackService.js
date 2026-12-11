@@ -1,6 +1,10 @@
 import api, { unwrapPaginated } from './api';
 
 const feedbackService = {
+  getPublicLatest: async (params = {}) => {
+    const { data } = await api.get('/feedback/public', { params });
+    return unwrapPaginated(data, 'feedback');
+  },
   getPublic: async (hotelId, params = {}) => {
     const { data } = await api.get(`/feedback/public/${hotelId}`, { params });
     const unwrapped = unwrapPaginated(data, 'feedback');

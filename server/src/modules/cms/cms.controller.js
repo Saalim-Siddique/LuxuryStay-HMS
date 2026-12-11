@@ -4,8 +4,6 @@ const cmsService = require('./cms.service');
 const { CMS_SCOPE, CMS_STATUS } = require('../../config/constants');
 const { success, created, paginated } = require('../../utils/apiResponse');
 
-const getBaseUrl = (req) => `${req.protocol}://${req.get('host')}`;
-
 const getPublicSite = async (req, res, next) => {
   try {
     const preview = req.query.preview === 'draft' || req.query.preview === 'true';
@@ -250,8 +248,7 @@ const uploadMedia = async (req, res, next) => {
     const media = await cmsService.uploadMediaBatch(
       files,
       req.body,
-      req.user,
-      getBaseUrl(req)
+      req.user
     );
     res.locals.auditHotelId = req.body?.hotelId || null;
     return created(res, { media }, 'Image(s) uploaded.');
@@ -275,8 +272,7 @@ const replaceMedia = async (req, res, next) => {
       req.params.id,
       req.file,
       req.body,
-      req.user,
-      getBaseUrl(req)
+      req.user
     );
     return success(res, { media }, 'Image replaced.');
   } catch (error) {

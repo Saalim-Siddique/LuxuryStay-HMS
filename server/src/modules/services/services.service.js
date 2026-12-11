@@ -12,6 +12,8 @@ const {
   assertActorHotelAccess,
 } = require('../../utils/queryHelpers');
 const { roundCurrency } = require('../../utils/transaction');
+const { normalizeManagedMediaList } = require('../../utils/mediaSchema');
+const { normalizeCloudinaryImageUrl } = require('../../utils/imagePolicy');
 
 const canWriteServices = (actor) =>
   Boolean(actor && actor.role !== ROLES.GUEST && hasPermission(actor, PERMISSIONS.SERVICE_WRITE));
@@ -45,6 +47,10 @@ const presentService = (service) => {
   const obj = typeof service.toJSON === 'function' ? service.toJSON() : { ...service };
   const hotelRef =
     obj.hotelId && typeof obj.hotelId === 'object' && obj.hotelId.name ? obj.hotelId : null;
+  const media =
+    normalizeManagedMediaList(
+      obj.media ? [obj.media] : obj.image ? [obj.image] : []
+    )[0] || null;
 
   return {
     id: String(obj._id || obj.id),
@@ -68,8 +74,8 @@ const presentService = (service) => {
     price: roundCurrency(obj.price),
     currency: obj.currency || hotelRef?.currency || 'USD',
     unit: obj.unit || 'per request',
-    image: obj.media?.url || obj.image || null,
-    media: obj.media || (obj.image ? { url: obj.image, alt: obj.name, caption: '', isPrimary: true, order: 0 } : null),
+    image: media?.url || null,
+    media,
     showOnPublicWebsite: obj.showOnPublicWebsite !== false,
     displayOrder: Number(obj.displayOrder || 0),
     isAvailable: obj.isAvailable !== false,
@@ -155,8 +161,8 @@ const createService = async (payload, actor, verifiedHotelId = null) => {
     price: roundCurrency(payload.price),
     currency: hotel.currency || 'USD',
     unit: payload.unit || 'per request',
-    image: payload.media?.url ?? payload.image ?? null,
-    media: payload.media ?? null,
+    image: normalizeCloudinaryImageUrl(payload.media?.url || payload.image) || null,
+    media: normalizeManagedMediaList(payload.media ? [payload.media] : [payload.image])[0] || null,
     showOnPublicWebsite:
       payload.showOnPublicWebsite !== undefined ? Boolean(payload.showOnPublicWebsite) : true,
     displayOrder: Number(payload.displayOrder || 0),
@@ -298,10 +304,11 @@ const updateService = async (serviceId, payload, actor) => {
   if (payload.price !== undefined) service.price = roundCurrency(payload.price);
   if (payload.unit !== undefined) service.unit = payload.unit;
   if (payload.media !== undefined) {
-    service.media = payload.media;
-    service.image = payload.media?.url ?? null;
+    service.media =
+      normalizeManagedMediaList(payload.media ? [payload.media] : [])[0] || null;
+    service.image = service.media?.url || null;
   } else if (payload.image !== undefined) {
-    service.image = payload.image;
+    service.image = normalizeCloudinaryImageUrl(payload.image) || null;
   }
   if (payload.showOnPublicWebsite !== undefined) {
     service.showOnPublicWebsite = Boolean(payload.showOnPublicWebsite);

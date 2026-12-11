@@ -71,6 +71,15 @@ const list = async (req, res, next) => {
   }
 };
 
+const searchGlobal = async (req, res, next) => {
+  try {
+    const result = await guestsService.searchGuestsGlobal(req.query, req.user);
+    return paginated(res, { guests: result.guests }, result.page, result.limit, result.totalCount, 'Global guest search results retrieved.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getOne = async (req, res, next) => {
   try {
     const guest = await guestsService.getGuestDetailForStaff(req.params.id, req.user);
@@ -139,6 +148,7 @@ module.exports = {
   getMyInvoices,
   create,
   list,
+  searchGlobal,
   getOne,
   update,
   getBookings,

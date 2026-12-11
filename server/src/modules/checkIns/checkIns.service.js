@@ -6,6 +6,7 @@ const Booking = require('../bookings/bookings.model');
 const Room = require('../rooms/rooms.model');
 const RoomType = require('../roomTypes/roomTypes.model');
 const Guest = require('../guests/guests.model');
+const User = require('../users/users.model');
 const Hotel = require('../hotels/hotels.model');
 const {
   BOOKING_STATUS,
@@ -469,34 +470,138 @@ const performWalkInCheckIn = async (payload, actor, verifiedHotelId = null) => {
         if (!guest || guest.isActive === false) {
           throw new AppError('Selected guest does not exist or is inactive.', 404);
         }
-      } else if (payload.guest && typeof payload.guest === 'object') {
-        const email = String(payload.guest.email || '').trim().toLowerCase();
-        const existingGuest = await Guest.findOne({ email }, null, sessionOpts(session));
-        if (existingGuest) {
-          throw new AppError(
-            'A guest with this email already exists. Pass guestId to check in the existing profile.',
-            409
+        const existingHotelSet = new Set([
+          ...((guest.hotelIds || []).map((id) => String(id))),
+          ...(guest.hotelId ? [String(guest.hotelId)] : []),
+          String(targetHotelId),
+        ]);
+        guest.hotelIds = [...existingHotelSet];
+        if (!guest.hotelId) guest.hotelId = targetHotelId;
+
+        if (guest.email) {
+          const staffConflict = await User.findOne(
+            { email: String(guest.email).trim().toLowerCase(), role: { $ne: ROLES.GUEST } },
+            null,
+            sessionOpts(session)
           );
+          if (staffConflict) {
+            throw new AppError('This email belongs to a staff account and cannot be converted into a guest account.', 409);
+          }
         }
-        const [newGuest] = await Guest.create(
-          [
-            {
-              firstName: payload.guest.firstName,
-              lastName: payload.guest.lastName,
-              email,
-              phone: payload.guest.phone ?? null,
-              nationality: payload.guest.nationality ?? null,
-              idType: payload.idType || payload.guest.idType || null,
-              idNumber: payload.idNumber || payload.guest.idNumber || null,
-              idExpiry: payload.idExpiry || payload.guest.idExpiry || null,
-              hotelId: targetHotelId,
-              hotelIds: [targetHotelId],
-              createdBy: actor.id,
-            },
-          ],
+
+        let existingAccount = await User.findOne(
+          {
+            role: ROLES.GUEST,
+            $or: [
+              { guestId: guest._id },
+              ...(guest.email ? [{ email: String(guest.email).trim().toLowerCase() }] : []),
+            ],
+          },
+          null,
           sessionOpts(session)
         );
-        guest = newGuest;
+        if (!existingAccount) {
+          if (!payload.password) {
+            throw new AppError(
+              'This guest profile has no portal account. An initial portal password is required to link it.',
+              422
+            );
+          }
+          const [createdAccount] = await User.create(
+            [{
+              fullName: `${guest.firstName} ${guest.lastName}`.trim(),
+              email: guest.email,
+              ...(guest.username ? { username: guest.username } : {}),
+              passwordHash: payload.password,
+              role: ROLES.GUEST,
+              phone: guest.phone || null,
+              hotelIds: guest.hotelIds || [],
+              guestId: guest._id,
+              createdBy: actor.id,
+            }],
+            sessionOpts(session)
+          );
+          existingAccount = createdAccount;
+        }
+        if (!existingAccount.guestId) {
+          existingAccount.guestId = guest._id;
+          await existingAccount.save({ ...sessionOpts(session), validateBeforeSave: false });
+        }
+        if (!guest.userId || String(guest.userId) !== String(existingAccount._id)) {
+          guest.userId = existingAccount._id;
+        }
+        await guest.save({ ...sessionOpts(session), validateBeforeSave: false });
+      } else if (payload.guest && typeof payload.guest === 'object') {
+        const email = String(payload.guest.email || '').trim().toLowerCase();
+        const staffAccount = await User.findOne({ email, role: { $ne: ROLES.GUEST } }, null, sessionOpts(session));
+        if (staffAccount) {
+          throw new AppError('This email belongs to a staff account and cannot be used as a guest identity.', 409);
+        }
+
+        guest = await Guest.findOne({ email }, null, sessionOpts(session));
+        if (!guest) {
+          const [newGuest] = await Guest.create(
+            [
+              {
+                firstName: payload.guest.firstName,
+                lastName: payload.guest.lastName,
+                email,
+                phone: payload.guest.phone ?? null,
+                nationality: payload.guest.nationality ?? null,
+                idType: payload.idType || payload.guest.idType || null,
+                idNumber: payload.idNumber || payload.guest.idNumber || null,
+                idExpiry: payload.idExpiry || payload.guest.idExpiry || null,
+                hotelId: targetHotelId,
+                hotelIds: [targetHotelId],
+                createdBy: actor.id,
+              },
+            ],
+            sessionOpts(session)
+          );
+          guest = newGuest;
+        } else {
+          const hotelIds = new Set([
+            ...((guest.hotelIds || []).map((id) => String(id))),
+            ...(guest.hotelId ? [String(guest.hotelId)] : []),
+            String(targetHotelId),
+          ]);
+          guest.hotelIds = [...hotelIds];
+          if (!guest.hotelId) guest.hotelId = targetHotelId;
+          await guest.save({ ...sessionOpts(session), validateBeforeSave: false });
+        }
+
+        let guestAccount = await User.findOne(
+          { role: ROLES.GUEST, $or: [{ guestId: guest._id }, { email }] },
+          null,
+          sessionOpts(session)
+        );
+        if (!guestAccount) {
+          if (!payload.guest.password) {
+            throw new AppError('An initial portal password is required for a new guest account.', 422);
+          }
+          const [createdAccount] = await User.create(
+            [{
+              fullName: `${guest.firstName} ${guest.lastName}`.trim(),
+              email,
+              passwordHash: payload.guest.password,
+              role: ROLES.GUEST,
+              phone: guest.phone || null,
+              hotelIds: guest.hotelIds || [],
+              guestId: guest._id,
+              createdBy: actor.id,
+            }],
+            sessionOpts(session)
+          );
+          guestAccount = createdAccount;
+        }
+        if (!guestAccount.guestId) {
+          guestAccount.guestId = guest._id;
+          await guestAccount.save({ ...sessionOpts(session), validateBeforeSave: false });
+        }
+        if (!guest.userId) {
+          guest.userId = guestAccount._id;
+          await guest.save({ ...sessionOpts(session), validateBeforeSave: false });
+        }
       } else {
         throw new AppError('Either guestId or guest details are required for walk-in check-in.', 422);
       }

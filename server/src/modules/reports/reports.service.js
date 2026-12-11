@@ -753,7 +753,7 @@ const getGuestTrendsReport = async (query = {}, actor) => {
   const guestIds = pagedAgg.map((g) => g._id);
   const guestDocs = guestIds.length
     ? await Guest.find({ _id: { $in: guestIds } })
-        .select('firstName lastName email loyaltyPoints')
+        .select('firstName lastName email')
         .lean()
     : [];
   const guestMap = new Map(guestDocs.map((g) => [String(g._id), g]));
@@ -782,7 +782,6 @@ const getGuestTrendsReport = async (query = {}, actor) => {
         guestId: String(row._id),
         fullName: g ? `${g.firstName || ''} ${g.lastName || ''}`.trim() : 'Guest',
         email: g?.email || null,
-        loyaltyPoints: g?.loyaltyPoints || 0,
         bookingsCount: row.bookingsCount,
         completedStays: row.completedStays,
         cancelledCount: row.cancelledCount,

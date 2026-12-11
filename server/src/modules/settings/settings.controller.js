@@ -35,6 +35,15 @@ const getSystemSettings = async (req, res, next) => {
   }
 };
 
+const getPublicBrand = async (req, res, next) => {
+  try {
+    const brand = await settingsService.getPublicBrandSettings();
+    return success(res, { brand }, 'Public brand settings retrieved.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const updateSystemSettings = async (req, res, next) => {
   try {
     const result = await settingsService.updateSystemSettings(req.body, req.user);
@@ -51,5 +60,6 @@ module.exports = {
   getHotelSettings,
   updateHotelSettings,
   getSystemSettings,
+  getPublicBrand,
   updateSystemSettings,
 };

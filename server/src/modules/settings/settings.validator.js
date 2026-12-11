@@ -260,10 +260,6 @@ const commonHotelSettingsValidators = [
     .trim()
     .matches(PREFIX_PATTERN)
     .withMessage('Booking prefix must be 2 to 12 alphanumeric or hyphen characters.'),
-  body('loyaltyPointsPerDollar')
-    .optional()
-    .isFloat({ min: 0, max: 100 })
-    .withMessage('loyaltyPointsPerDollar must be between 0 and 100.'),
   body('emailNotifications').optional().isBoolean().withMessage('emailNotifications must be a boolean.'),
   body('smsNotifications').optional().isBoolean().withMessage('smsNotifications must be a boolean.'),
   body('autoAssignHousekeepingOnCheckout')
@@ -307,7 +303,6 @@ const commonHotelSettingsValidators = [
       'cancellationFeePercent',
       'invoicePrefix',
       'bookingPrefix',
-      'loyaltyPointsPerDollar',
       'emailNotifications',
       'smsNotifications',
       'autoAssignHousekeepingOnCheckout',
@@ -349,8 +344,22 @@ const updateSystemSettingsValidator = [
     .optional({ values: 'null' })
     .isString()
     .trim()
-    .isLength({ min: 3, max: 30 })
-    .withMessage('Support phone must be between 3 and 30 characters.'),
+    .custom((val) => {
+      if (val === '') return true;
+      if (val.length < 3 || val.length > 30) {
+        throw new Error('Support phone must be between 3 and 30 characters.');
+      }
+      if (!/^[+\d\s().-]+$/.test(val)) {
+        throw new Error('Support phone contains unsupported characters.');
+      }
+      return true;
+    }),
+  body('supportAddress').optional().isObject().withMessage('Support address must be an object.'),
+  body('supportAddress.street').optional({ values: 'null' }).isString().trim().isLength({ max: 200 }),
+  body('supportAddress.city').optional({ values: 'null' }).isString().trim().isLength({ max: 100 }),
+  body('supportAddress.state').optional({ values: 'null' }).isString().trim().isLength({ max: 100 }),
+  body('supportAddress.country').optional({ values: 'null' }).isString().trim().isLength({ max: 100 }),
+  body('supportAddress.postalCode').optional({ values: 'null' }).isString().trim().isLength({ max: 20 }),
   body('defaultCurrency')
     .optional()
     .isString()
@@ -373,12 +382,6 @@ const updateSystemSettingsValidator = [
     .optional()
     .isFloat({ min: 0, max: 100 })
     .withMessage('Default cancellation fee percent must be between 0 and 100.'),
-  body('loyaltyProgramName')
-    .optional()
-    .isString()
-    .trim()
-    .isLength({ min: 2, max: 120 })
-    .withMessage('Loyalty program name must be between 2 and 120 characters.'),
   body('auditRetentionDays')
     .optional()
     .isInt({ min: 30, max: 3650 })
@@ -413,13 +416,13 @@ const updateSystemSettingsValidator = [
       'brandName',
       'supportEmail',
       'supportPhone',
+      'supportAddress',
       'defaultCurrency',
       'defaultTaxRate',
       'defaultServiceChargeRate',
       'defaultCancellationWindowHours',
       'defaultCancellationFeePercent',
       'defaultPricingPolicy',
-      'loyaltyProgramName',
       'auditRetentionDays',
       'notificationRetentionDays',
       'allowGuestSelfRegistration',

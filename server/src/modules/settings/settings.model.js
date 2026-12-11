@@ -236,12 +236,6 @@ const settingsSchema = new mongoose.Schema(
       type: pricingPolicySchema,
       default: () => ({}),
     },
-    loyaltyPointsPerDollar: {
-      type: Number,
-      min: [0, 'Loyalty points per dollar cannot be negative.'],
-      max: [100, 'Loyalty points per dollar cannot exceed 100.'],
-      default: DEFAULT_SETTINGS.LOYALTY_POINTS_PER_DOLLAR,
-    },
     emailNotifications: {
       type: Boolean,
       default: true,
@@ -286,6 +280,13 @@ const settingsSchema = new mongoose.Schema(
       maxlength: 30,
       default: null,
     },
+    supportAddress: {
+      street: { type: String, trim: true, maxlength: 200, default: '' },
+      city: { type: String, trim: true, maxlength: 100, default: '' },
+      state: { type: String, trim: true, maxlength: 100, default: '' },
+      country: { type: String, trim: true, maxlength: 100, default: '' },
+      postalCode: { type: String, trim: true, maxlength: 20, default: '' },
+    },
     defaultTaxRate: {
       type: Number,
       min: [0, 'Default tax rate cannot be negative.'],
@@ -313,12 +314,6 @@ const settingsSchema = new mongoose.Schema(
     defaultPricingPolicy: {
       type: pricingPolicySchema,
       default: () => ({}),
-    },
-    loyaltyProgramName: {
-      type: String,
-      trim: true,
-      maxlength: 120,
-      default: 'LuxuryStay Privé',
     },
     auditRetentionDays: {
       type: Number,

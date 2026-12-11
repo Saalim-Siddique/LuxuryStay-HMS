@@ -9,6 +9,7 @@ const { requireHotelAccess } = require('../../middleware/hotelScope.middleware')
 const { validate } = require('../../middleware/validate');
 const { auditLogger } = require('../../middleware/auditLogger');
 const { PERMISSIONS, ROLES } = require('../../config/constants');
+const { uploadMiddleware } = require('../../utils/mediaStorage');
 const {
   roomTypeIdParamValidator,
   listRoomTypesValidator,
@@ -67,6 +68,45 @@ router.patch(
   validate,
   auditLogger('roomType.updated', 'roomTypes'),
   controller.update
+);
+
+router.post(
+  '/:id/media',
+  requirePermission(PERMISSIONS.ROOM_WRITE),
+  roomTypeIdParamValidator,
+  validate,
+  uploadMiddleware.array('images', 10),
+  auditLogger('roomType.mediaUploaded', 'roomTypes'),
+  controller.uploadMedia
+);
+
+router.post(
+  '/:id/media/replace',
+  requirePermission(PERMISSIONS.ROOM_WRITE),
+  roomTypeIdParamValidator,
+  validate,
+  uploadMiddleware.single('image'),
+  auditLogger('roomType.mediaReplaced', 'roomTypes'),
+  controller.replaceMedia
+);
+
+router.patch(
+  '/:id/media/replace',
+  requirePermission(PERMISSIONS.ROOM_WRITE),
+  roomTypeIdParamValidator,
+  validate,
+  uploadMiddleware.single('image'),
+  auditLogger('roomType.mediaReplaced', 'roomTypes'),
+  controller.replaceMedia
+);
+
+router.delete(
+  '/:id/media',
+  requirePermission(PERMISSIONS.ROOM_WRITE),
+  roomTypeIdParamValidator,
+  validate,
+  auditLogger('roomType.mediaRemoved', 'roomTypes'),
+  controller.removeMedia
 );
 
 router.patch(

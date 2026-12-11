@@ -16,6 +16,7 @@ import {
   EmptyState,
   ErrorState,
   LoadingSpinner,
+  ManagedImage,
   Select,
 } from '../../components';
 import {
@@ -28,22 +29,20 @@ import {
   SectionHeading,
   SeoHead,
 } from '../../components/public';
-import { DEFAULT_HOTEL_SITE_CONFIG } from '../../data/public/cmsDefaults';
-import useCms from '../../hooks/useCms';
-import { useAuth } from '../../context/AuthContext';
+import { STATIC_HOTEL_PAGE_CONFIG, STATIC_SITE_CONFIG } from '../../data/public/siteContent';
+import { useBrand } from '../../context/BrandContext';
 import {
   bookingService,
-  cmsService,
   feedbackService,
   hotelService,
   roomTypeService,
+  serviceCatalogService,
 } from '../../services';
 import { calcNights, formatCurrency, formatDate } from '../../utils/formatters';
 import {
-  FALLBACK_HOTEL_IMAGE,
-  applyImageFallback,
   formatFullAddress,
   getDefaultStayDates,
+  getImageUrl,
   normalizePublicHotel,
 } from '../../utils/publicHelpers';
 
@@ -56,13 +55,11 @@ const GUEST_OPTIONS = [
 ];
 
 /**
- * HotelDetailPage – CMS-driven hotel page with galleries, amenities, facilities/dining, live rooms, offers, and reviews.
+ * HotelDetailPage – Public hotel details, live rooms, business services, and verified reviews.
  */
 const HotelDetailPage = () => {
   const { hotelSlug } = useParams();
   const [searchParams] = useSearchParams();
-  const { loading: authLoading } = useAuth();
-  const { siteConfig } = useCms();
 
   const defaults = useMemo(() => getDefaultStayDates(14, 3), []);
   const [checkIn, setCheckIn] = useState(searchParams.get('checkIn') || defaults.checkIn);
@@ -70,18 +67,15 @@ const HotelDetailPage = () => {
   const [guests, setGuests] = useState(searchParams.get('guests') || '2');
 
   const [hotel, setHotel] = useState(null);
-  const [hotelCms, setHotelCms] = useState(null);
   const [reviews, setReviews] = useState([]);
+  const [publicServices, setPublicServices] = useState([]);
   const [availabilityByRoomType, setAvailabilityByRoomType] = useState({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notFound, setNotFound] = useState(false);
   const [reloadTick, setReloadTick] = useState(0);
 
-  const isPreview = searchParams.get('cmsPreview') === '1';
-
   useEffect(() => {
-    if (isPreview && authLoading) return;
     let active = true;
 
     const loadHotelDossier = async () => {
@@ -96,16 +90,10 @@ const HotelDetailPage = () => {
           return;
         }
         const hotelId = rawHotel.id || rawHotel._id;
-        const [roomTypesRes, feedbackRes, cmsRes] = await Promise.all([
+        const [roomTypesRes, feedbackRes, servicesRes] = await Promise.all([
           roomTypeService.getPublic({ hotelId, limit: 100 }),
-          feedbackService.getPublic(hotelId, { limit: 10 }).catch(() => ({
-            items: [],
-            averageRating: 0,
-            totalReviews: 0,
-          })),
-          cmsService
-            .getPublicHotel(hotelSlug, isPreview ? { preview: 'draft' } : {})
-            .catch(() => null),
+          feedbackService.getPublic(hotelId, { limit: 10 }),
+          serviceCatalogService.getPublic({ hotelId, limit: 100 }),
         ]);
         if (!active) return;
 
@@ -114,7 +102,7 @@ const HotelDetailPage = () => {
           totalReviews: feedbackRes.totalReviews,
         });
         setHotel(normalized);
-        setHotelCms(cmsRes);
+        setPublicServices(servicesRes.items || []);
         const sortedReviews = [...(feedbackRes.items || [])].sort(
           (a, b) => Number(Boolean(b.isFeatured)) - Number(Boolean(a.isFeatured))
         );
@@ -135,7 +123,7 @@ const HotelDetailPage = () => {
     return () => {
       active = false;
     };
-  }, [hotelSlug, reloadTick, isPreview, authLoading]);
+  }, [hotelSlug, reloadTick]);
 
   // Live availability count per room type for selected stay dates
   useEffect(() => {
@@ -175,14 +163,13 @@ const HotelDetailPage = () => {
     };
   }, [hotel, checkIn, checkOut, guests]);
 
-  const hotelConfig = hotelCms?.hotelConfig || DEFAULT_HOTEL_SITE_CONFIG;
-  const brandName = siteConfig?.brand?.name || 'LuxuryStay';
+  const { brand } = useBrand();
+  const hotelConfig = STATIC_HOTEL_PAGE_CONFIG;
+  const brandName = brand?.brandName || STATIC_SITE_CONFIG.brand.name;
   const seoTitle =
-    hotelConfig?.seo?.title ||
     hotel?.seo?.title ||
     (hotel ? `${hotel.name} — ${brandName}` : brandName);
   const seoDescription =
-    hotelConfig?.seo?.description ||
     hotel?.seo?.description ||
     hotel?.tagline ||
     hotel?.description ||
@@ -190,7 +177,7 @@ const HotelDetailPage = () => {
 
   if (loading) {
     return (
-      <PublicLayout previewBanner={Boolean(hotelCms?.previewMode)}>
+      <PublicLayout>
         <SeoHead title={seoTitle} description={seoDescription} />
         <section className="ls-public-section">
           <div className="ls-public-container">
@@ -242,27 +229,15 @@ const HotelDetailPage = () => {
 
   const primaryBookingRoom = hotel.rooms?.[0];
   const quickBookingUrl = `/booking?${new URLSearchParams({
-    hotel: hotel.slug,
-    ...(primaryBookingRoom ? { room: primaryBookingRoom.slug } : {}),
+    hotel: hotel.id || hotel._id || hotel.slug,
+    ...(primaryBookingRoom
+      ? { room: primaryBookingRoom.id || primaryBookingRoom._id || primaryBookingRoom.slug }
+      : {}),
     ...stayParams,
   }).toString()}`;
 
-  const orderedSections = (
-    hotelConfig?.sections?.length > 0
-      ? hotelConfig.sections
-      : DEFAULT_HOTEL_SITE_CONFIG.sections
-  )
-    .filter((s) => s.isVisible !== false)
-    .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
-
-  const hotelContent = hotelCms?.contentByType || {};
-  const publicServices = hotelCms?.publicServices || [];
-  const cmsFacilities = hotelContent.facility || [];
-  const hotelExperiences = hotelContent.experience || [];
-  const hotelOffers = hotelContent.offer || [];
-  const hotelBanners = hotelContent.banner || [];
-  const hotelTestimonials = hotelContent.testimonial || [];
-  const sidebarCfg = hotelConfig?.sidebar || DEFAULT_HOTEL_SITE_CONFIG.sidebar;
+  const orderedSections = hotelConfig.sections;
+  const sidebarCfg = hotelConfig.sidebar;
 
   const renderSection = (sec) => {
     switch (sec.type) {
@@ -280,7 +255,7 @@ const HotelDetailPage = () => {
               className="mb-3"
             />
             <p className="text-body mb-3" style={{ fontSize: 'var(--text-md)', lineHeight: 'var(--leading-relaxed)' }}>
-              {hotel.description || 'A welcoming LuxuryStay hotel designed for relaxed comfort.'}
+              {hotel.description || `A welcoming ${brandName} hotel designed for relaxed comfort.`}
             </p>
             {hotel.editorialStory && (
               <p className="text-slate mb-3" style={{ fontSize: 'var(--text-sm)', lineHeight: 'var(--leading-relaxed)' }}>
@@ -319,7 +294,7 @@ const HotelDetailPage = () => {
         );
 
       case 'facilities': {
-        if (cmsFacilities.length === 0 && publicServices.length === 0) return null;
+        if (publicServices.length === 0) return null;
         return (
           <div
             key={sec.id}
@@ -334,46 +309,14 @@ const HotelDetailPage = () => {
             />
 
             <div className="row g-3">
-              {cmsFacilities.map((fac) => (
-                <div key={fac.id || fac._id} className="col-md-6">
-                  <article className="border rounded p-3 h-100 d-flex flex-column" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {fac.primaryImage?.url && (
-                      <div className="mb-3 overflow-hidden" style={{ borderRadius: 'var(--radius-sm)', aspectRatio: '16 / 9' }}>
-                        <img
-                          src={fac.primaryImage.url}
-                          alt={fac.primaryImage.alt || fac.title}
-                          onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                        />
-                      </div>
-                    )}
-                    {fac.eyebrow && <span className="ls-eyebrow mb-1">{fac.eyebrow}</span>}
-                    <h3 className="font-display mb-1" style={{ fontSize: '1.15rem', color: 'var(--color-navy)' }}>
-                      {fac.title}
-                    </h3>
-                    {fac.description && (
-                      <p className="text-slate mb-2" style={{ fontSize: 'var(--text-xs)', lineHeight: 'var(--leading-relaxed)' }}>
-                        {fac.description}
-                      </p>
-                    )}
-                    {(fac.metadata?.hours || fac.metadata?.location) && (
-                      <div className="mt-auto text-muted" style={{ fontSize: '0.72rem' }}>
-                        {[fac.metadata?.hours, fac.metadata?.location].filter(Boolean).join(' · ')}
-                      </div>
-                    )}
-                  </article>
-                </div>
-              ))}
-
               {publicServices.map((svc) => (
                 <div key={svc.id} className="col-md-6">
                   <article className="border rounded p-3 h-100 d-flex flex-column" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {svc.image && (
+                    {getImageUrl(svc.media || svc.image) && (
                       <div className="mb-3 overflow-hidden" style={{ borderRadius: 'var(--radius-sm)', aspectRatio: '16 / 9' }}>
-                        <img
-                          src={svc.image}
+                        <ManagedImage
+                          src={svc.media || svc.image}
                           alt={svc.name}
-                          onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
                           style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
                         />
                       </div>
@@ -469,128 +412,6 @@ const HotelDetailPage = () => {
           </div>
         );
 
-      case 'experiences':
-        if (hotelExperiences.length === 0) return null;
-        return (
-          <div
-            key={sec.id}
-            className="bg-white border p-4 p-md-5 mb-4"
-            style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}
-          >
-            <SectionHeading
-              eyebrow={sec.eyebrow || 'Local Experiences'}
-              title={sec.title || 'Things to Do'}
-              description={sec.description}
-              className="mb-4"
-            />
-            <div className="row g-3">
-              {hotelExperiences.map((exp) => (
-                <div key={exp.id || exp._id} className="col-md-6">
-                  <article className="border rounded overflow-hidden h-100 d-flex flex-column" style={{ borderColor: 'var(--border-subtle)' }}>
-                    {exp.primaryImage?.url && (
-                      <div style={{ aspectRatio: '16 / 9', overflow: 'hidden' }}>
-                        <img
-                          src={exp.primaryImage.url}
-                          alt={exp.primaryImage.alt || exp.title}
-                          onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
-                          style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
-                        />
-                      </div>
-                    )}
-                    <div className="p-3">
-                      {exp.eyebrow && <span className="ls-eyebrow">{exp.eyebrow}</span>}
-                      <h3 className="font-display mb-1" style={{ fontSize: '1.15rem', color: 'var(--color-navy)' }}>
-                        {exp.title}
-                      </h3>
-                      <p className="text-slate mb-0" style={{ fontSize: 'var(--text-xs)' }}>
-                        {exp.description}
-                      </p>
-                    </div>
-                  </article>
-                </div>
-              ))}
-            </div>
-          </div>
-        );
-
-      case 'offers':
-        if (hotelOffers.length === 0) return null;
-        return (
-          <div
-            key={sec.id}
-            className="bg-white border p-4 p-md-5 mb-4"
-            style={{ borderColor: 'var(--border-subtle)', borderRadius: 'var(--radius-sm)' }}
-          >
-            <SectionHeading
-              eyebrow={sec.eyebrow || 'Property Offers'}
-              title={sec.title || 'Special Packages'}
-              description={sec.description}
-              className="mb-4"
-            />
-            <div className="d-grid gap-3">
-              {hotelOffers.map((offer) => (
-                <article key={offer.id || offer._id} className="border rounded p-3 d-flex flex-wrap align-items-center justify-content-between gap-3" style={{ borderColor: 'var(--border-subtle)' }}>
-                  <div>
-                    <span className="ls-eyebrow">{offer.metadata?.badgeLabel || offer.eyebrow || 'Special Offer'}</span>
-                    <h3 className="font-display mb-1" style={{ fontSize: '1.25rem', color: 'var(--color-navy)' }}>
-                      {offer.title}
-                    </h3>
-                    <p className="text-slate mb-0" style={{ fontSize: 'var(--text-xs)' }}>
-                      {offer.description}
-                    </p>
-                  </div>
-                  <Link
-                    to={`/booking?hotel=${hotel.slug}${offer.metadata?.code ? `&offer=${offer.metadata.code}` : ''}`}
-                    className="ls-btn ls-btn--primary ls-btn--sm"
-                  >
-                    <span>{offer.metadata?.ctaLabel || 'Book Offer'}</span>
-                    <FiArrowRight size={13} aria-hidden="true" />
-                  </Link>
-                </article>
-              ))}
-            </div>
-          </div>
-        );
-
-      case 'banners':
-        if (hotelBanners.length === 0) return null;
-        return (
-          <div key={sec.id} className="d-grid gap-3 mb-4">
-            {hotelBanners.map((b) => (
-              <div
-                key={b.id || b._id}
-                className="p-4 border d-flex flex-wrap align-items-center justify-content-between gap-3"
-                style={{
-                  borderColor: 'var(--border-subtle)',
-                  borderRadius: 'var(--radius-sm)',
-                  backgroundColor: 'var(--color-navy)',
-                  color: '#fff',
-                }}
-              >
-                <div>
-                  {b.metadata?.badgeText && (
-                    <Badge variant="gold" size="sm" className="mb-2">
-                      {b.metadata.badgeText}
-                    </Badge>
-                  )}
-                  <h3 className="font-display text-white mb-1" style={{ fontSize: '1.4rem' }}>
-                    {b.title}
-                  </h3>
-                  <p className="mb-0" style={{ fontSize: 'var(--text-sm)', color: 'rgba(255,255,255,0.78)' }}>
-                    {b.description}
-                  </p>
-                </div>
-                {b.metadata?.ctaLabel && (
-                  <Link to={b.metadata.ctaTo || quickBookingUrl} className="ls-btn ls-btn--secondary ls-btn--sm">
-                    <span>{b.metadata.ctaLabel}</span>
-                    <FiArrowRight size={13} />
-                  </Link>
-                )}
-              </div>
-            ))}
-          </div>
-        );
-
       case 'reviews':
         return (
           <div
@@ -610,35 +431,12 @@ const HotelDetailPage = () => {
               className="mb-4"
             />
 
-            {reviews.length === 0 && hotelTestimonials.length === 0 ? (
+            {reviews.length === 0 ? (
               <p className="text-slate mb-0" style={{ fontSize: 'var(--text-sm)' }}>
                 No published guest reviews yet for this hotel.
               </p>
             ) : (
               <div className="d-flex flex-column gap-4">
-                {hotelTestimonials.map((t) => (
-                  <article
-                    key={t.id || t._id}
-                    className="pb-3 border-bottom"
-                    style={{ borderColor: 'var(--border-subtle)' }}
-                  >
-                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
-                      <strong className="text-navy">{t.title}</strong>
-                      <span className="d-inline-flex align-items-center gap-1 text-gold-aa fw-semibold" style={{ fontSize: 'var(--text-xs)' }}>
-                        <FiStar size={12} aria-hidden="true" />
-                        <span>{t.metadata?.rating || 5} / 5</span>
-                      </span>
-                    </div>
-                    <p className="text-slate mb-2" style={{ fontSize: 'var(--text-sm)', lineHeight: 'var(--leading-relaxed)' }}>
-                      {t.description}
-                    </p>
-                    <div className="text-slate" style={{ fontSize: 'var(--text-xs)' }}>
-                      {t.metadata?.authorName || 'Guest'}
-                      {t.metadata?.authorOrigin ? ` · ${t.metadata.authorOrigin}` : ''}
-                    </div>
-                  </article>
-                ))}
-
                 {reviews.map((review) => (
                   <article
                     key={review.id || review._id}
@@ -685,11 +483,11 @@ const HotelDetailPage = () => {
   };
 
   return (
-    <PublicLayout previewBanner={Boolean(hotelCms?.previewMode)}>
+    <PublicLayout>
       <SeoHead
         title={seoTitle}
         description={seoDescription}
-        ogImage={hotelConfig?.seo?.ogImage || hotel.seo?.ogImage || hotel.coverImage}
+        ogImage={hotel.seo?.ogImage || hotel.coverImage}
       />
 
       {/* Property Header */}

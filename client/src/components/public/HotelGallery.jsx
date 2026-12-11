@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { FiCamera, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
-import { Button, Modal } from '../index';
-import { FALLBACK_HOTEL_IMAGE, applyImageFallback } from '../../utils/publicHelpers';
+import { Button, ManagedImage, Modal } from '../index';
+import { getImageUrl } from '../../utils/publicHelpers';
 
 /**
  * HotelGallery – Editorial multi-frame gallery with interactive thumbnail strip and keyboard lightbox Modal.
@@ -10,11 +10,17 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
   const [activeIndex, setActiveIndex] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
-  const normalized = images.map((img, idx) =>
-    typeof img === 'string'
-      ? { url: img, caption: `${title} — View ${idx + 1}` }
-      : { url: img.url, caption: img.caption || `${title} — View ${idx + 1}` }
-  );
+  const normalized = images
+    .map((img, idx) => {
+      const url = getImageUrl(img);
+      if (!url) return null;
+      return {
+        ...(typeof img === 'string' ? {} : img),
+        url,
+        caption: img.caption || `${title} — View ${idx + 1}`,
+      };
+    })
+    .filter(Boolean);
 
   const total = normalized.length;
   const activeImage = normalized[activeIndex] || normalized[0];
@@ -37,7 +43,27 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [lightboxOpen, total]);
 
-  if (!total) return null;
+  if (!total) {
+    return (
+      <div className={className}>
+        <div
+          className="border d-flex flex-column align-items-center justify-content-center gap-2 py-5 px-3 text-center"
+          style={{
+            minHeight: '220px',
+            backgroundColor: 'var(--color-ivory-100, #f5f2eb)',
+            borderColor: 'var(--border-subtle)',
+            borderRadius: 'var(--radius-sm)',
+            color: 'var(--text-muted)',
+          }}
+        >
+          <FiCamera size={24} aria-hidden="true" />
+          <span style={{ fontSize: 'var(--text-xs)', letterSpacing: '0.08em', textTransform: 'uppercase' }}>
+            No photographs uploaded yet
+          </span>
+        </div>
+      </div>
+    );
+  }
 
   const sideImages = normalized.slice(1, 3);
 
@@ -51,10 +77,9 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
             className="ls-public-gallery-main border-0 p-0 text-start cursor-pointer"
             aria-label={`Open full gallery for ${title}`}
           >
-            <img
+            <ManagedImage
               src={activeImage.url}
               alt={activeImage.caption}
-              onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
             />
             <span className="ls-public-gallery-more-btn">
               <span className="ls-btn ls-btn--primary ls-btn--sm">
@@ -78,10 +103,9 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
                   }}
                   aria-label={`View ${img.caption}`}
                 >
-                  <img
+                  <ManagedImage
                     src={img.url}
                     alt={img.caption}
-                    onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
                   />
                 </button>
               );
@@ -95,10 +119,9 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
           className="ls-public-gallery-main w-100 border-0 p-0 cursor-pointer"
           aria-label={`Open full gallery for ${title}`}
         >
-          <img
+          <ManagedImage
             src={activeImage.url}
             alt={activeImage.caption}
-            onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
           />
         </button>
       )}
@@ -117,10 +140,9 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
                 .join(' ')}
               onClick={() => setActiveIndex(idx)}
             >
-              <img
+              <ManagedImage
                 src={img.url}
                 alt=""
-                onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
               />
             </button>
           ))}
@@ -157,10 +179,9 @@ const HotelGallery = ({ images = [], title = 'Property Gallery', className = '' 
             aspectRatio: '16 / 10',
           }}
         >
-          <img
+          <ManagedImage
             src={activeImage.url}
             alt={activeImage.caption}
-            onError={applyImageFallback(FALLBACK_HOTEL_IMAGE)}
             style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
           />
         </div>

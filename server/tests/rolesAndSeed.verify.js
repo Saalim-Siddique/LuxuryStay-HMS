@@ -20,8 +20,7 @@ process.env.MONGODB_URI = TEST_MONGO_URI;
 require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 process.env.NODE_ENV = 'test';
 process.env.MONGODB_URI = TEST_MONGO_URI;
-process.env.API_RATE_LIMIT_MAX = '10000';
-process.env.AUTH_RATE_LIMIT_MAX = '1000';
+process.env.LOGIN_RATE_LIMIT_MAX = '1000';
 process.env.SUPER_ADMIN_EMAIL = 'verify.superadmin@luxurystay.test';
 process.env.SUPER_ADMIN_PASSWORD = 'SuperPassword123!';
 
@@ -260,6 +259,7 @@ const run = async () => {
       firstName: 'Bilal',
       lastName: 'Chaudhry',
       email: 'bilal.c@verify.test',
+      password: 'GuestPassword123',
     },
   });
   assert.strictEqual(fdCreateGuest.status, 201);

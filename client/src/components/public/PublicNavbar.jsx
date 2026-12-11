@@ -2,15 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { FiArrowRight, FiMenu, FiX } from 'react-icons/fi';
 import { useAuth } from '../../context/AuthContext';
-import useCms from '../../hooks/useCms';
 import { ROLE_DEFAULT_PATH } from '../../utils/constants';
+import { STATIC_SITE_CONFIG } from '../../data/public/siteContent';
+import { useBrand } from '../../context/BrandContext';
 
-/**
- * PublicNavbar – Responsive header powered by CMS brand and navigation settings.
- */
 const PublicNavbar = () => {
   const { user, isAuthenticated } = useAuth();
-  const { siteConfig } = useCms();
+  const { brand: liveBrand } = useBrand();
   const { pathname, hash } = useLocation();
   const isHome = pathname === '/';
   const routeKey = `${pathname}${hash}`;
@@ -19,11 +17,8 @@ const PublicNavbar = () => {
   const [openRouteKey, setOpenRouteKey] = useState(null);
   const mobileOpen = openRouteKey === routeKey;
 
-  const brand = siteConfig?.brand || {};
-  const nav = siteConfig?.navigation || {};
-  const navItems = (nav.items || [])
-    .filter((item) => item.isVisible !== false)
-    .sort((a, b) => Number(a.order ?? 0) - Number(b.order ?? 0));
+  const { brand, navigation: nav } = STATIC_SITE_CONFIG;
+  const navItems = nav.items;
 
   const portalTarget = isAuthenticated && user ? ROLE_DEFAULT_PATH[user.role] || '/dashboard' : '/login';
   const portalLabel =
@@ -50,20 +45,12 @@ const PublicNavbar = () => {
     <header className={headerClasses}>
       <div className="ls-public-container">
         <div className="ls-public-navbar__inner">
-          <Link to="/" className="ls-public-brand" aria-label={`${brand.name || 'LuxuryStay'} Home`}>
-            {brand.logoImage ? (
-              <img
-                src={brand.logoImage}
-                alt={brand.name || 'LuxuryStay'}
-                style={{ height: '38px', width: 'auto', objectFit: 'contain' }}
-              />
-            ) : (
-              <span className="ls-public-brand__mark" aria-hidden="true">
-                {brand.monogram || 'LS'}
-              </span>
-            )}
+          <Link to="/" className="ls-public-brand" aria-label={`${liveBrand.brandName || brand.name || 'LuxuryStay'} Home`}>
+            <span className="ls-public-brand__mark" aria-hidden="true">
+              {liveBrand.monogram || brand.monogram}
+            </span>
             <span className="ls-public-brand__text">
-              <span className="ls-public-brand__title">{brand.name || 'LuxuryStay'}</span>
+              <span className="ls-public-brand__title">{liveBrand.brandName || brand.name || 'LuxuryStay'}</span>
               <span className="ls-public-brand__sub">{brand.subtitle || 'Hotels & Resorts'}</span>
             </span>
           </Link>
@@ -103,8 +90,8 @@ const PublicNavbar = () => {
             <Link to={portalTarget} className="ls-public-nav-signin">
               {portalLabel}
             </Link>
-            <Link to={nav.primaryCtaTo || '/booking'} className="ls-btn ls-btn--secondary ls-btn--sm">
-              <span>{nav.primaryCtaLabel || 'Book a Stay'}</span>
+            <Link to={nav.primaryCtaTo} className="ls-btn ls-btn--secondary ls-btn--sm">
+              <span>{nav.primaryCtaLabel}</span>
               <FiArrowRight size={13} aria-hidden="true" />
             </Link>
           </div>
@@ -157,11 +144,11 @@ const PublicNavbar = () => {
             </nav>
 
             <Link
-              to={nav.primaryCtaTo || '/booking'}
+              to={nav.primaryCtaTo}
               onClick={() => setOpenRouteKey(null)}
               className="ls-btn ls-btn--secondary ls-btn--md ls-btn--full"
             >
-              <span>{nav.primaryCtaLabel || 'Book a Stay'}</span>
+              <span>{nav.primaryCtaLabel}</span>
               <FiArrowRight size={14} aria-hidden="true" />
             </Link>
           </div>

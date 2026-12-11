@@ -4,7 +4,7 @@ const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 
 const {
-  STAFF_ROLES,
+  USER_ROLES,
   ROLES,
   AUTH,
   PERMISSION_GROUP_LIST,
@@ -49,8 +49,8 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: [true, 'Role is required.'],
       enum: {
-        values: STAFF_ROLES,
-        message: 'Invalid staff role.',
+        values: USER_ROLES,
+        message: 'Invalid user role.',
       },
     },
     permissionGroups: {
@@ -69,6 +69,11 @@ const userSchema = new mongoose.Schema(
     hotelIds: {
       type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Hotel' }],
       default: [],
+    },
+    guestId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Guest',
+      default: null,
     },
     phone: {
       type: String,
@@ -128,6 +133,10 @@ userSchema.index({ role: 1 });
 userSchema.index({ permissionGroups: 1 });
 userSchema.index({ hotelIds: 1 });
 userSchema.index({ isActive: 1 });
+userSchema.index(
+  { guestId: 1 },
+  { unique: true, partialFilterExpression: { guestId: { $type: 'objectId' } } }
+);
 // Sparse-unique: staff may sign in with email only.
 userSchema.index(
   { username: 1 },

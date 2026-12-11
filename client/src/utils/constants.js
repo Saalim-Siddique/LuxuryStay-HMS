@@ -120,8 +120,6 @@ const HOTEL_ADMIN_PERMISSIONS = [
   'auditLogs:read',
   'settings:read',
   'settings:write',
-  'cms:read',
-  'cms:write',
   'dashboard:read',
 ];
 

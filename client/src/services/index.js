@@ -20,4 +20,3 @@ export { default as auditLogService } from './auditLogService';
 export { default as dashboardService } from './dashboardService';
 export { default as reportService } from './reportService';
 export { default as adminService } from './adminService';
-export { default as cmsService } from './cmsService';

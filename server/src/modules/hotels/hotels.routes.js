@@ -8,6 +8,7 @@ const { requireSuperAdmin, requirePermission } = require('../../middleware/role.
 const { validate } = require('../../middleware/validate');
 const { auditLogger } = require('../../middleware/auditLogger');
 const { PERMISSIONS } = require('../../config/constants');
+const { uploadMiddleware } = require('../../utils/mediaStorage');
 const {
   hotelIdParamValidator,
   hotelSlugParamValidator,
@@ -21,6 +22,7 @@ const {
 const router = Router();
 
 // ── Public discovery (active hotels only) ────────────────────────────────────
+router.get('/public/cities', controller.listPublicCities);
 router.get('/public', listHotelsValidator, validate, controller.listPublic);
 router.get('/public/:slug', hotelSlugParamValidator, validate, controller.getBySlugPublic);
 
@@ -56,6 +58,25 @@ router.patch(
   validate,
   auditLogger('hotel.updated', 'hotels'),
   controller.update
+);
+
+router.post(
+  '/:id/cover-image',
+  requirePermission(PERMISSIONS.HOTEL_WRITE, PERMISSIONS.MEDIA_WRITE),
+  hotelIdParamValidator,
+  validate,
+  uploadMiddleware.single('image'),
+  auditLogger('hotel.coverImageUploaded', 'hotels'),
+  controller.uploadCover
+);
+
+router.delete(
+  '/:id/cover-image',
+  requirePermission(PERMISSIONS.HOTEL_WRITE, PERMISSIONS.MEDIA_WRITE),
+  hotelIdParamValidator,
+  validate,
+  auditLogger('hotel.coverImageRemoved', 'hotels'),
+  controller.removeCover
 );
 
 router.patch(

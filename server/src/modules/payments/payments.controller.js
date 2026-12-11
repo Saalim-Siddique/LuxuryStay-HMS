@@ -53,6 +53,15 @@ const getOne = async (req, res, next) => {
   }
 };
 
+const getPrintable = async (req, res, next) => {
+  try {
+    const data = await paymentsService.getPrintablePayment(req.params.id, req.user);
+    return success(res, data, 'Printable payment receipt retrieved.');
+  } catch (error) {
+    return next(error);
+  }
+};
+
 const getByBooking = async (req, res, next) => {
   try {
     const result = await paymentsService.getPaymentsByBooking(
@@ -118,6 +127,7 @@ module.exports = {
   refund,
   list,
   getOne,
+  getPrintable,
   getByBooking,
   getByInvoice,
   getByGuest,

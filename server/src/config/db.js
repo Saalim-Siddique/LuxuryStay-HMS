@@ -7,6 +7,7 @@ const {
   NODE_ENV,
   MONGO_SERVER_SELECTION_TIMEOUT_MS,
   MONGO_MAX_POOL_SIZE,
+  MONGO_WAIT_QUEUE_TIMEOUT_MS,
 } = require('./env');
 const logger = require('../utils/logger');
 
@@ -46,6 +47,7 @@ const connectDB = async () => {
       .connect(MONGODB_URI, {
         serverSelectionTimeoutMS: MONGO_SERVER_SELECTION_TIMEOUT_MS,
         maxPoolSize: MONGO_MAX_POOL_SIZE,
+        waitQueueTimeoutMS: MONGO_WAIT_QUEUE_TIMEOUT_MS,
         // Build declared indexes when models are registered. Disabled only for
         // automated test runs, where the database is created and dropped per run.
         autoIndex: NODE_ENV !== 'test',
